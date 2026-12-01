@@ -39,6 +39,7 @@ struct DataTexture
     std::vector<ExternalType> data;
     std::optional<my::ResourceHandle> resource;
     DataTextureStatus texture_status;
+    size_t gpu_data_size = 0; // Cannot use `data.size()` when data is not retained.
 
     static_assert(sizeof(ExternalType) >= sizeof(InternalType), "Internal type too large");
     static constexpr size_t WidthMultiplier = sizeof(ExternalType) / sizeof(InternalType);
@@ -69,7 +70,7 @@ struct DataTexture
     {
         auto new_size = _get_instance_data_texture_size(new_data.size());
 
-        assert(!resource.has_value() || data.size() == new_size.x * new_size.y);
+        assert(!resource.has_value() || gpu_data_size == new_size.x * new_size.y);
 
         data.resize(new_size.x * new_size.y);
         std::copy_n(new_data.begin(), new_data.size(), data.begin());
@@ -80,7 +81,7 @@ struct DataTexture
     {
         auto new_size = _get_instance_data_texture_size(count);
 
-        assert(!resource.has_value() || data.size() == new_size.x * new_size.y);
+        assert(!resource.has_value() || gpu_data_size == new_size.x * new_size.y);
 
         data.resize(new_size.x * new_size.y, value);
         texture_status = DataTextureStatus::Stale;
@@ -123,6 +124,7 @@ struct DataTexture
                 res.data = {&data_span, 1};
 
                 resource = render->rc->alloc(&res, owner, {metadata.data(), metadata.size()});
+                gpu_data_size = data.size();
             }
             else
             {

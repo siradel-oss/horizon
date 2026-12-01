@@ -306,6 +306,7 @@ hrz::RenderRequest ThreeDTilesSystem::work(
         .imgdec = imgdec,
         .attributions = attributions,
         .model_cache = &_model_cache,
+        .subtile_pool = &_subtile_pool,
     };
     _content_work_ctx = content_work_ctx;
 
@@ -344,7 +345,7 @@ bool ThreeDTilesSystem::is_working()
                 return true;
             }
 
-            for (auto& subtile : tile.subtiles)
+            for (auto& subtile : subtiles_of(tile))
             {
                 if (subtile.styling_status() != ThreeDTile::StylingStatus::IDLE)
                 {

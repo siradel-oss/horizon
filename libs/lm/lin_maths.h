@@ -1738,7 +1738,7 @@ constexpr DualQuaternion<T> translation_dquat(const Vector<T, 3>& p)
 }
 
 template<typename T>
-DualQuaternion<T> axis_angle_dquat(const Vector<T, 3>& p, float angle_rad)
+DualQuaternion<T> axis_angle_dquat(const Vector<T, 3>& p, T angle_rad)
 {
     return DualQuaternion<T>(axis_angle<T>(p, angle_rad), Quaternion<T>(0, 0, 0, 0));
 }

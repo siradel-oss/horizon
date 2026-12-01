@@ -11,6 +11,14 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+filegroup(
+    name = "memory_tracer",
+    srcs = [
+        "memory_tracer.js",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 cc_library(
     name = "js",
     hdrs = [

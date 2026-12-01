@@ -130,7 +130,7 @@ std::optional<hrz::vector_data::FeatureId> ThreeDTilesSystem::get_feature_id(
 
     const auto& tile = tileset->tiles.at(tile_index);
 
-    for (const auto& subtile : tile.subtiles)
+    for (const auto& subtile : subtiles_of(tile))
     {
         if (batch_id >= subtile.batch_id_offset
             && batch_id < subtile.batch_id_offset + subtile.batch_length)
@@ -170,7 +170,7 @@ std::optional<ThreeDTilesSystem::AttributeValue> ThreeDTilesSystem::get_attribut
 
     const auto& tile = tileset->tiles.at(tile_index);
 
-    for (const auto& subtile : tile.subtiles)
+    for (const auto& subtile : subtiles_of(tile))
     {
         if (batch_id < subtile.batch_id_offset
             || batch_id >= subtile.batch_id_offset + subtile.batch_length)

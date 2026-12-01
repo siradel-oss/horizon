@@ -9,10 +9,13 @@
 
 #include <lin_maths.h>
 
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
 #include <variant>
+#include <vector>
 
 namespace hrz::three_d_tiles
 {
@@ -99,6 +102,8 @@ size_t compute_hash(const BoundingVolume& volume);
 // This cannot always be computed, in which case the volume cannot be occluded by the horizon.
 std::optional<lm::dvec3> compute_horizon_occlusion_point(const BoundingVolume& volume);
 
+constexpr uint32_t NO_BOUNDING_VOLUME = std::numeric_limits<uint32_t>::max();
+
 struct ThreeDTilesTilesetDescriptor
 {
     // SIRADEL_range_request extension
@@ -123,8 +128,11 @@ struct ThreeDTilesTilesetDescriptor
         RefinementType refinement_type;
         std::string uri;
         std::optional<Range> range;
-        std::optional<BoundingVolume> content_bounding_volume;
-        std::optional<BoundingVolume> viewer_bounding_volume;
+        // Computed from the content bounding volume if there is one, or from the tile's
+        // bounding volume otherwise.
+        std::optional<lm::dvec3> horizon_occlusion_point;
+        // Index in `viewer_bounding_volumes`, or NO_BOUNDING_VOLUME.
+        uint32_t viewer_bounding_volume_index = NO_BOUNDING_VOLUME;
         uint32_t parent_index;
         uint32_t child_count;
         uint32_t first_child_link_index;
@@ -132,6 +140,8 @@ struct ThreeDTilesTilesetDescriptor
     };
 
     std::vector<Tile> tiles;
+    // Viewer request volumes are rare: storing them apart keeps tiles small.
+    std::vector<BoundingVolume> viewer_bounding_volumes;
     uint32_t root_tile_index;
     std::vector<uint32_t> child_links;
     double geometric_error;

@@ -118,9 +118,10 @@ class BatchedModelGeometry : public ModelGeometry
 
     std::vector<bool> _primitive_has_float_batch_ids;
 
-    FeatureIdsTextureResource _feature_ids_texture;
-
-    selection::SelectionStorageUint32TextureMultiIndex _selection_storage;
+    // When there are no feature ids, the feature ids and selection textures
+    // are not created, and shared fallback textures are used instead.
+    std::optional<FeatureIdsTextureResource> _feature_ids_texture;
+    std::optional<selection::SelectionStorageUint32TextureMultiIndex> _selection_storage;
 
     FeatureColorsTextureResource _colors_texture;
     bool _has_transparent_feature_colors = false;

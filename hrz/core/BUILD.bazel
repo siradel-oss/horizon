@@ -11,6 +11,47 @@ load("//hrz/protocol:list_proto_files.bzl", "list_proto_files")
 load("//tools/bazel:utils.bzl", "make_dbg")
 load(":core_shared_build.bzl", "hrz_cc_shared")
 
+# Default list of Emscripten's INCOMING_MODULE_JS_API, plus mainScriptUrlOrBlob and wasmMemory.
+INCOMING_MODULE_JS_API = [
+    "ENVIRONMENT",
+    "arguments",
+    "canvas",
+    "dynamicLibraries",
+    "elementPointerLock",
+    "instantiateWasm",
+    "locateFile",
+    "mainScriptUrlOrBlob",
+    "monitorRunDependencies",
+    "noExitRuntime",
+    "noInitialRun",
+    "onAbort",
+    "onExit",
+    "onRuntimeInitialized",
+    "postRun",
+    "preInit",
+    "preRun",
+    "print",
+    "printErr",
+    "setStatus",
+    "statusMessage",
+    "stderr",
+    "stdin",
+    "stdout",
+    "thisProgram",
+    "wasm",
+    "wasmMemory",
+    "websocket",
+]
+
+# Allocation tracing handlers, set by //hrz/core/js:memory_tracer. They must be part of
+# INCOMING_MODULE_JS_API for the allocations made by worker threads to be forwarded to them.
+MEMORY_PROFILER_MODULE_JS_API = [
+    "onMalloc",
+    "onRealloc",
+    "onFree",
+    "onSbrkGrow",
+]
+
 GENERATED_TEMPLATES_SRCS = [
     "rpc_dispatcher.cpp",
     "scene_path/scene_path.cpp",
@@ -420,6 +461,11 @@ hrz_cc_shared(
             "//libs/mycelium/js:js_files",
         ],
         "//conditions:default": [],
+    }) + select({
+        "//:use_wasm_memory_profiler": [
+            "//hrz/core/js:memory_tracer",
+        ],
+        "//conditions:default": [],
     }),
     copts = select({
         "@platforms//os:windows": [],
@@ -457,11 +503,23 @@ hrz_cc_shared(
             # https://github.com/emscripten-core/emscripten/blob/main/ChangeLog.md#3131---012623
             "-sEXPORTED_FUNCTIONS=\"['_malloc','_free','_main','UTF8ToString','stringToUTF8','lengthBytesUTF8']\"",
             "-sEXPORT_ES6=1",
-            # Default list plus mainScriptUrlOrBlob and wasmMemory.
-            "-sINCOMING_MODULE_JS_API=\"['ENVIRONMENT','arguments','canvas','dynamicLibraries','elementPointerLock','instantiateWasm','locateFile','mainScriptUrlOrBlob','monitorRunDependencies','noExitRuntime','noInitialRun','onAbort','onExit','onRuntimeInitialized','postRun','preInit','preRun','print','printErr','setStatus','statusMessage','stderr','stdin','stdout','thisProgram','wasm','wasmMemory','websocket']\"",
+            "-sINCOMING_MODULE_JS_API=\"[%s]\"" % ",".join(["'%s'" % name for name in INCOMING_MODULE_JS_API]),
         ],
         "@platforms//os:linux": [
             "-lGL",
+        ],
+        "//conditions:default": [],
+    }) + select({
+        "//:use_wasm_memory_profiler": [
+            # Allocation hooks only: the profiler UI is the web client's
+            "--tracing",
+            "--post-js",
+            "$(location //hrz/core/js:memory_tracer)",
+            "--profiling-funcs",
+            "-sINCOMING_MODULE_JS_API=\"[%s]\"" % ",".join([
+                "'%s'" % name
+                for name in INCOMING_MODULE_JS_API + MEMORY_PROFILER_MODULE_JS_API
+            ]),
         ],
         "//conditions:default": [],
     }),

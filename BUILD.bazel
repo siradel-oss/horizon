@@ -93,6 +93,18 @@ config_setting(
 )
 
 bool_flag(
+    name = "wasm_memory_profiler",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "use_wasm_memory_profiler",
+    flag_values = {
+        "//:wasm_memory_profiler": "True",
+    },
+)
+
+bool_flag(
     name = "headless",
     build_setting_default = False,
 )

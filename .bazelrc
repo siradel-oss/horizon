@@ -93,6 +93,9 @@ build:wasm_windows --config=host_windows
 build:wasm_linux --config=wasm_common
 build:wasm_linux --config=host_linux
 
+# Traces allocations for the web client's memory profiler (see hrz/core/js/memory_tracer.js).
+build:wasm_memory_profiler --//:wasm_memory_profiler=True
+
 build:sniper_common --action_env=HOME
 build:sniper_common --config=linux_common
 build:sniper_common --platforms=//:sniper_platform

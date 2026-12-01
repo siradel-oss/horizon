@@ -55,7 +55,7 @@ bool load_b3dm(
         ThreeDTile::B3dmContent::load_content(ctx, *tileset, tile, tile_data_blob, *ident);
     if (!subtile.has_value()) return false;
 
-    tile.add_loaded_subtile(*tileset, std::move(subtile.value()), ident);
+    tile.add_loaded_subtile(*ctx.subtile_pool, *tileset, std::move(subtile.value()), ident);
 
     return true;
 }
@@ -71,7 +71,7 @@ bool load_i3dm(
         ctx, *tileset, tile, tile_data_blob, *ident, *ctx.model_cache);
     if (!subtile.has_value()) return false;
 
-    tile.add_loaded_subtile(*tileset, std::move(subtile.value()), ident);
+    tile.add_loaded_subtile(*ctx.subtile_pool, *tileset, std::move(subtile.value()), ident);
 
     return true;
 }
@@ -87,7 +87,7 @@ bool load_pnts(
         ThreeDTile::PntsContent::load_content(ctx, tileset->config, tile_data_blob, *ident);
     if (!subtile.has_value()) return false;
 
-    tile.add_loaded_subtile(*tileset, std::move(subtile.value()), ident);
+    tile.add_loaded_subtile(*ctx.subtile_pool, *tileset, std::move(subtile.value()), ident);
 
     return true;
 }
@@ -108,7 +108,7 @@ bool load_gltf_if_allowed(
         ThreeDTile::B3dmContent::load_gltf_content(ctx, *tileset, tile, tile_data_blob, *ident);
     if (!subtile.has_value()) return false;
 
-    tile.add_loaded_subtile(*tileset, std::move(subtile.value()), ident);
+    tile.add_loaded_subtile(*ctx.subtile_pool, *tileset, std::move(subtile.value()), ident);
 
     return true;
 }
@@ -311,7 +311,7 @@ bool ThreeDTilesSystem::load_external_tileset(
     content.tileset_handle = handle;
     subtile.content = content;
 
-    tile.add_loaded_subtile(*tileset, std::move(subtile), ident);
+    tile.add_loaded_subtile(_subtile_pool, *tileset, std::move(subtile), ident);
     assert(
         tile.subtiles.size()
         == 1); // We should only have 1 subtile if this tile is an external dataset
@@ -456,7 +456,7 @@ void ThreeDTilesSystem::load_tile(
 {
     if (tile.uri.size() > 0)
     {
-        if (tile.viewer_bounding_volume.has_value())
+        if (tile.has_viewer_bounding_volume())
         {
             tileset->set_tile_load_status(
                 tile, ThreeDTile::LoadStatus::LOAD_WHEN_INSIDE_VIEWER_VOLUME);
@@ -509,7 +509,7 @@ void ThreeDTilesSystem::cancel_downloads(TilesetH handle, hrz::AssetsLoader* al)
 
     for (auto& tile : tileset->tiles)
     {
-        for (auto& subtile : tile.subtiles)
+        for (auto& subtile : subtiles_of(tile))
         {
             if (subtile.has_external_tileset())
             {
@@ -535,7 +535,7 @@ void ThreeDTilesSystem::cancel_downloads(TilesetH handle, hrz::AssetsLoader* al)
                 tileset->set_tile_load_status(tile, ThreeDTile::LoadStatus::UNLOADED);
             }
 
-            for (auto& subtile : tile.subtiles)
+            for (auto& subtile : subtiles_of(tile))
             {
                 cancel_attribute_request(subtile);
             }
@@ -555,7 +555,7 @@ bool ThreeDTilesSystem::reload_subtiles_content(TilesetH handle, bool allow_exte
         auto& tile = tileset->tiles[tile_index];
         bool has_subtile_to_load = false;
 
-        for (auto& subtile : tile.subtiles)
+        for (auto& subtile : subtiles_of(tile))
         {
             std::visit(
                 hrz::overload{
@@ -651,11 +651,11 @@ void ThreeDTilesSystem::unload_tile(
 {
     HRZ_SCOPED_SAMPLE_A("unload tile");
 
-    for (auto& subtile : tile.subtiles)
+    for (auto& subtile : subtiles_of(tile))
     {
         unload_subtile(subtile, al, js, ba);
     }
-    tile.clear_subtiles();
+    tile.clear_subtiles(_subtile_pool);
 
     hrz::assets_loader::end(al, tile.load_data_ticket);
 
@@ -873,12 +873,14 @@ hrz::RenderRequest ThreeDTilesSystem::work_tile_load_status(
 
     if (tile.load_status() == ThreeDTile::LoadStatus::LOAD_WHEN_INSIDE_VIEWER_VOLUME)
     {
-        assert(tile.viewer_bounding_volume.has_value());
+        assert(tile.has_viewer_bounding_volume());
+        const auto& viewer_bounding_volume =
+            tileset->viewer_bounding_volumes.at(tile.viewer_bounding_volume_index);
 
         for (const auto& view_info : ctx.views_info)
         {
             const auto distance = hrz::three_d_tiles::distance(
-                tile.viewer_bounding_volume.value(), view_info.cam_view_info.cam.pos);
+                viewer_bounding_volume, view_info.cam_view_info.cam.pos);
 
             if (distance <= 0)
             {
@@ -942,7 +944,7 @@ hrz::RenderRequest ThreeDTilesSystem::work_loading_tile_content(
     }
     else
     {
-        for (auto& subtile : tile.subtiles)
+        for (auto& subtile : subtiles_of(tile))
         {
             if (subtile.load_status() != ThreeDTile::Subtile::LoadStatus::LOADING) continue;
 
@@ -1000,7 +1002,7 @@ hrz::RenderRequest ThreeDTilesSystem::work_loading_tile_content(
         if (tile.subtiles_left_to_load() == 0)
         {
             bool has_subtile_error = false;
-            for (const auto& subtile : tile.subtiles)
+            for (const auto& subtile : subtiles_of(tile))
             {
                 has_subtile_error |=
                     subtile.load_status() == ThreeDTile::Subtile::LoadStatus::ERROR;

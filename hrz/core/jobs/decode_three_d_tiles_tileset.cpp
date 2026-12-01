@@ -14,6 +14,7 @@
 #include <rapidjson/error/en.h>
 
 #include <limits>
+#include <optional>
 
 static constexpr const char* SIRADEL_range_request = "SIRADEL_range_request";
 
@@ -233,6 +234,31 @@ hrz::three_d_tiles::RefinementType parse_refinement_type(const rapidjson::Value&
     return hrz::three_d_tiles::RefinementType::REPLACE;
 }
 
+struct TileCounts
+{
+    size_t tile_count = 0;
+    size_t viewer_bounding_volume_count = 0;
+};
+
+// Counts the tile and its descendants, and their viewer request volumes.
+void count_tiles(const rapidjson::Value& tile_node, TileCounts& counts)
+{
+    counts.tile_count += 1;
+
+    if (tile_node.HasMember("viewerRequestVolume"))
+    {
+        counts.viewer_bounding_volume_count += 1;
+    }
+
+    if (tile_node.HasMember("children") && tile_node["children"].IsArray())
+    {
+        for (const auto& child_node : tile_node["children"].GetArray())
+        {
+            count_tiles(child_node, counts);
+        }
+    }
+}
+
 unsigned int parse_tile(
     const rapidjson::Value& tile_node,
     unsigned int parent_index,
@@ -273,7 +299,8 @@ unsigned int parse_tile(
         auto viewer_local_bounding_volume = parse_bounding_volume(tile_node["viewerRequestVolume"]);
         auto viewer_world_bounding_volume = transform_bounding_volume(
             viewer_local_bounding_volume, world_transform, root_transform);
-        tile.viewer_bounding_volume = {viewer_world_bounding_volume};
+        tile.viewer_bounding_volume_index = response.viewer_bounding_volumes.size();
+        response.viewer_bounding_volumes.push_back(viewer_world_bounding_volume);
     }
 
     tile.geometric_error = hrz::json::get_double_or(tile_node, "geometricError", 0);
@@ -295,6 +322,8 @@ unsigned int parse_tile(
     }
     tile.refinement_type = refinement_type;
 
+    std::optional<BoundingVolume> content_bounding_volume;
+
     if (tile_node.HasMember("content"))
     {
         const auto& content_node = tile_node["content"];
@@ -305,7 +334,7 @@ unsigned int parse_tile(
                 parse_bounding_volume(content_node["boundingVolume"]);
             auto content_world_bounding_volume = transform_bounding_volume(
                 content_local_bounding_volume, world_transform, root_transform);
-            tile.content_bounding_volume = {content_world_bounding_volume};
+            content_bounding_volume = content_world_bounding_volume;
         }
 
         if (content_node.HasMember("uri"))
@@ -326,6 +355,9 @@ unsigned int parse_tile(
             }
         }
     }
+
+    tile.horizon_occlusion_point = hrz::three_d_tiles::compute_horizon_occlusion_point(
+        content_bounding_volume.value_or(tile.bounding_volume));
 
     if (tile_node.HasMember("children"))
     {
@@ -397,6 +429,13 @@ hrz_jobs::JobResult run(
     }
 
     const auto& root = document["root"];
+
+    TileCounts counts;
+    count_tiles(root, counts);
+    response.tiles.reserve(counts.tile_count);
+    response.child_links.reserve(counts.tile_count - 1);
+    response.viewer_bounding_volumes.reserve(counts.viewer_bounding_volume_count);
+
     response.root_tile_index = parse_tile(
         root, 0, root_depth, hrz::three_d_tiles::RefinementType::REPLACE, root_transform,
         root_transform, response);

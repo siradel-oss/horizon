@@ -87,7 +87,11 @@ InstanceGroupStatus InstanceGroup::status() const
 
 void InstanceGroup::work_gpu(ModelPrototype* proto, Render* render)
 {
-    _selection_storage.work_gpu(render);
+    // The selection texture is created lazily, on the first selection.
+    if (_selection_storage.has_any_selected())
+    {
+        _selection_storage.work_gpu(render);
+    }
 
     if (_needs_to_upload_data)
     {
@@ -189,6 +193,7 @@ void InstanceGroup::set_data(ModelPrototype* proto, const InstanceGroupData& gro
     assert(group_data.object_ids.size() == _instance_count);
 
     // @Todo Don't override selection at every update!
+    _selection_storage.free_gpu_resources(proto->to_destroy);
     _selection_storage = selection::SelectionStorageUint32TextureMultiIndex(
         _instance_count, proto->resource_owner, {{"model URI"_ss, proto->descriptor_uri}});
 
@@ -363,9 +368,12 @@ std::span<const my::TextureBinding> InstanceGroup::write_texture_bindings(
     Render* render,
     SharedResources* sr)
 {
+    const my::ResourceHandle selection_texture = _selection_storage.has_any_selected()
+        ? _selection_storage.get_texture(render)
+        : sr->fallback_selection_texture;
+
     const my::TextureBinding bindings[] = {
-        {Instanced_SelectionSampler, _selection_storage.get_texture(render),
-         sr->fallback_data_sampler},
+        {Instanced_SelectionSampler, selection_texture, sr->fallback_data_sampler},
         {Instanced_PositionSampler, _positions_texture.get_resource(), sr->fallback_data_sampler},
         {Instanced_CompressedPositionSampler, _compressed_positions_texture.get_resource(),
          sr->fallback_data_sampler},

@@ -17,6 +17,7 @@ namespace hrz::three_d_tiles
 {
 
 void ThreeDTile::add_loaded_subtile(
+    SubtilePool& subtile_pool,
     const Tileset& tileset,
     Subtile&& subtile,
     SubtileIdentification* subtile_ident)
@@ -46,7 +47,7 @@ void ThreeDTile::add_loaded_subtile(
     subtile.has_transparent_batch = false;
 
     assert(subtile._load_status == Subtile::LoadStatus::LOADING);
-    subtiles.push_back(std::move(subtile));
+    subtiles.push_back(subtile_pool.alloc(std::move(subtile)));
     _subtiles_left_to_load += 1;
 }
 
@@ -61,18 +62,33 @@ void ThreeDTile::set_subtile_load_status(Subtile& subtile, Subtile::LoadStatus s
     if (subtile._load_status == Subtile::LoadStatus::LOADING) _subtiles_left_to_load += 1;
 }
 
+void ThreeDTile::clear_subtiles(SubtilePool& subtile_pool)
+{
+    for (auto handle : subtiles)
+    {
+        subtile_pool.release(handle);
+    }
+
+    subtiles.clear();
+    _subtiles_left_to_load = 0;
+}
+
 #if HRZ_DEBUG
 void ThreeDTile::check_invariants() const
 {
+    assert(_load_status != LoadStatus::RENDERABLE || _was_made_renderable_once);
+    assert(_load_status != LoadStatus::UNLOADED || !_was_made_renderable_once);
+}
+
+void ThreeDTile::check_subtile_invariants(const SubtilePool& subtile_pool) const
+{
     size_t loading_subtile_count = 0;
-    for (const auto& subtile : subtiles)
+    for (auto handle : subtiles)
     {
+        const auto& subtile = *subtile_pool.get_object(handle);
         if (subtile._load_status == Subtile::LoadStatus::LOADING) loading_subtile_count += 1;
     }
     assert(_subtiles_left_to_load == loading_subtile_count);
-
-    assert(_load_status != LoadStatus::RENDERABLE || _was_made_renderable_once);
-    assert(_load_status != LoadStatus::UNLOADED || !_was_made_renderable_once);
 }
 #endif
 
@@ -92,7 +108,7 @@ ThreeDTile ThreeDTile::from_descriptor(
     tile.geometric_error = descriptor_tile.geometric_error;
 
     tile.uri = std::move(descriptor_tile.uri);
-    tile.range = descriptor_tile.range;
+    tile.range = std::move(descriptor_tile.range);
 
     tile._load_status = ThreeDTile::LoadStatus::UNLOADED;
     tile.render_children_in.reset();
@@ -108,21 +124,8 @@ ThreeDTile ThreeDTile::from_descriptor(
     tile.normal_transform = lm::mat3(hrz::compute_normal_transform_matrix(tile.base_transform));
 
     tile.bounding_volume = descriptor_tile.bounding_volume;
-    if (descriptor_tile.viewer_bounding_volume.has_value())
-    {
-        tile.viewer_bounding_volume = descriptor_tile.viewer_bounding_volume.value();
-    }
-    if (descriptor_tile.content_bounding_volume.has_value())
-    {
-        tile.content_bounding_volume = descriptor_tile.content_bounding_volume.value();
-        tile.horizon_occlusion_point = hrz::three_d_tiles::compute_horizon_occlusion_point(
-            tile.content_bounding_volume.value());
-    }
-    else
-    {
-        tile.horizon_occlusion_point =
-            hrz::three_d_tiles::compute_horizon_occlusion_point(tile.bounding_volume);
-    }
+    tile.viewer_bounding_volume_index = descriptor_tile.viewer_bounding_volume_index;
+    tile.horizon_occlusion_point = descriptor_tile.horizon_occlusion_point;
 
     tile.has_unsupported_subtiles = false;
     tile._subtiles_left_to_load = 0;
@@ -278,6 +281,7 @@ bool Tileset::apply_descriptor(hrz::three_d_tiles::ThreeDTilesTilesetDescriptor&
 {
     const bool has_tiles = !descriptor.tiles.empty();
 
+    tiles.reserve(tiles.size() + descriptor.tiles.size());
     for (size_t i = 0; i < descriptor.tiles.size(); ++i)
     {
         tiles.push_back(ThreeDTile::from_descriptor(std::move(descriptor.tiles.at(i)), i));
@@ -285,6 +289,7 @@ bool Tileset::apply_descriptor(hrz::three_d_tiles::ThreeDTilesTilesetDescriptor&
 
     root_tile_index = descriptor.root_tile_index;
     child_links = std::move(descriptor.child_links);
+    viewer_bounding_volumes = std::move(descriptor.viewer_bounding_volumes);
     allow_gltf_content = descriptor.allow_gltf_content;
 
     // If the tileset is external, some properties take their value

@@ -17,6 +17,8 @@
 
 #include <mycelium/properties.h>
 
+#include <span>
+
 namespace hrz::model
 {
 
@@ -698,6 +700,32 @@ static SharedResources* create_shared_resources_common(Render* render)
     }
 
     {
+        const uint32_t zeros[] = {0, 0};
+        std::span<const std::byte> res_data = std::as_bytes(std::span<const uint32_t>(zeros));
+
+        my::TextureResource res;
+        res.layout.type = my::TextureLayout::Type2D;
+        res.layout.format = my::TextureFormat::RG32UI;
+        res.layout.width = 1;
+        res.layout.height = 1;
+        res.layout.depth = 1;
+        res.layout.levels = 1;
+        res.data = {&res_data, 1};
+        res.generate_mipmaps = false;
+
+        sr->fallback_feature_ids_texture = render->rc->alloc(
+            &res, monitoring::systems::Models,
+            {{"contents"_ss, "model fallback feature ids texture"_ss}});
+
+        res_data = res_data.first(sizeof(uint32_t));
+        res.layout.format = my::TextureFormat::R32UI;
+
+        sr->fallback_selection_texture = render->rc->alloc(
+            &res, monitoring::systems::Models,
+            {{"contents"_ss, "model fallback selection texture"_ss}});
+    }
+
+    {
         my::SamplerResource sampler_res;
         sampler_res.sampler.min_filter = my::SamplerParams::Filter::Linear;
         sampler_res.sampler.mag_filter = my::SamplerParams::Filter::Linear;
@@ -762,6 +790,8 @@ void destroy_shared_resources(SharedResources* sr, Render* render)
     render->rc->dealloc(sr->fallback_batch_id_vertex_buffer);
 
     render->rc->dealloc(sr->fallback_texture);
+    render->rc->dealloc(sr->fallback_feature_ids_texture);
+    render->rc->dealloc(sr->fallback_selection_texture);
     render->rc->dealloc(sr->fallback_data_sampler);
     render->rc->dealloc(sr->fallback_color_sampler);
 

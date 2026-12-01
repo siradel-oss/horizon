@@ -204,6 +204,8 @@ void SelectionStorageUint32Texture<Indirection>::work_gpu(Render* render)
         _texture = render->rc->alloc(&res, _resource_owner, _metadata);
         render->rc->monitoring->register_gpu_resource_metadata(
             _texture, "selection storage"_ss, ""_ss);
+
+        _need_to_update_texture = false;
     }
 
     if (_need_to_update_texture)

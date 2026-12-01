@@ -21,6 +21,7 @@
 #include "hrz/core/visibility_constraints.h"
 #include "hrz/fnd/defines.h"
 #include "hrz/fnd/flat_hash_set.h"
+#include "hrz/fnd/gen_object_pool.h"
 #include "hrz/fnd/observed.h"
 
 #include <algorithm>
@@ -39,6 +40,7 @@ namespace hrz::three_d_tiles
 
 using LayerH = uint32_t;
 using TilesetH = uint32_t;
+using SubtileH = uint32_t;
 
 // Request IDs sent to the vector data loader, packed as:
 // tileset handle (32 bits) | tile index (24 bits) | subtile index (8 bits).
@@ -86,6 +88,7 @@ struct VectorDataRequestId
 
 struct TilesetConfig;
 struct Tileset;
+struct SubtilePool;
 class ModelCache;
 
 struct ContentWorkContext
@@ -96,6 +99,7 @@ struct ContentWorkContext
     hrz::ImageDecoder* imgdec{};
     hrz::AttributionRegistry* attributions{};
     ModelCache* model_cache{};
+    SubtilePool* subtile_pool{};
 };
 
 struct ContentRenderContext
@@ -266,7 +270,7 @@ struct ThreeDTile
     {
         // This is used for external glTF models to be able to retrieve the model prototype,
         // baked model, geometry, and material in the global cache.
-        std::optional<size_t> _model_uri_hash;
+        std::optional<uint64_t> _model_uri_hash;
 
         lm::dvec3 _quantized_volume_scale;
         bool _use_east_north_up_orientation = false;
@@ -542,6 +546,7 @@ struct ThreeDTile
     };
 
     void add_loaded_subtile(
+        SubtilePool& subtile_pool,
         const Tileset& tileset,
         Subtile&& subtile,
         SubtileIdentification* subtile_ident);
@@ -550,11 +555,7 @@ struct ThreeDTile
     // `subtiles_left_to_load` in sync.
     void set_subtile_load_status(Subtile& subtile, Subtile::LoadStatus status);
 
-    inline void clear_subtiles()
-    {
-        subtiles.clear();
-        _subtiles_left_to_load = 0;
-    }
+    void clear_subtiles(SubtilePool& subtile_pool);
 
     // What this tile contributes to its parent's `active_child_count`.
     constexpr bool counts_as_active_child() const { return _load_status != LoadStatus::UNLOADED; }
@@ -565,11 +566,12 @@ struct ThreeDTile
     constexpr bool counts_as_renderable_child() const
     {
         return _load_status != LoadStatus::UNLOADED
-            && (viewer_bounding_volume.has_value() || _was_made_renderable_once);
+            && (has_viewer_bounding_volume() || _was_made_renderable_once);
     }
 
 #if HRZ_DEBUG
     void check_invariants() const;
+    void check_subtile_invariants(const SubtilePool& subtile_pool) const;
 #endif
 
     ThreeDTile() = default;
@@ -648,9 +650,14 @@ struct ThreeDTile
     lm::dmat4 base_transform; // From the tileset descriptor.
     lm::mat3 normal_transform;
     BoundingVolume bounding_volume;
-    std::optional<BoundingVolume> viewer_bounding_volume;
-    std::optional<BoundingVolume> content_bounding_volume;
+    // Index in `Tileset::viewer_bounding_volumes`, or NO_BOUNDING_VOLUME.
+    uint32_t viewer_bounding_volume_index = hrz::three_d_tiles::NO_BOUNDING_VOLUME;
     std::optional<lm::dvec3> horizon_occlusion_point;
+
+    constexpr bool has_viewer_bounding_volume() const
+    {
+        return viewer_bounding_volume_index != hrz::three_d_tiles::NO_BOUNDING_VOLUME;
+    }
 
     // Set to true of the tile is empty, and has a larger geometric error than
     // its parents. This means that this tile doesn't go through the usual refinement logic.
@@ -675,7 +682,9 @@ struct ThreeDTile
 
     bool delete_if_unused;
 
-    hrz::InlinedVector<Subtile, 1> subtiles;
+    // Subtiles are large, and most tiles of a tileset are not loaded, so they are stored in a
+    // `SubtilePool`, and tiles only keep handles (see `ThreeDTilesSystem::subtiles_of`).
+    hrz::InlinedVector<SubtileH, 1> subtiles;
 
     bool has_unsupported_subtiles = false;
 
@@ -693,6 +702,11 @@ private:
     int _renderable_child_count;
 
     size_t _subtiles_left_to_load = 0;
+};
+
+// Shared by all the tilesets. Up to 16M subtiles can be loaded at once.
+struct SubtilePool : hrz::GenObjectPool<ThreeDTile::Subtile, hrz::GenIndexPool<SubtileH, 8, 24>>
+{
 };
 
 struct TilesetConfig
@@ -793,6 +807,7 @@ struct Tileset
     uint32_t root_depth = 0;
 
     std::vector<ThreeDTile> tiles = std::vector<ThreeDTile>(0);
+    std::vector<BoundingVolume> viewer_bounding_volumes;
     unsigned int root_tile_index;
     std::vector<unsigned int> child_links;
     bool allow_gltf_content;

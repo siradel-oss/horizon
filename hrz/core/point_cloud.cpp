@@ -16,6 +16,9 @@
 #include "hrz/core/viewsheds.h"
 #include "hrz/fnd/static_vector.h"
 
+#include <optional>
+#include <span>
+
 namespace
 {
 
@@ -53,6 +56,8 @@ class PointCloudImpl : public PointCloud
         my::ResourceHandle visual_shader_transparent = my::ResourceHandle::null();
         my::ResourceHandle picking_shader = my::ResourceHandle::null();
         my::ResourceHandle selection_shader = my::ResourceHandle::null();
+        my::ResourceHandle fallback_feature_ids_texture = my::ResourceHandle::null();
+        my::ResourceHandle fallback_selection_texture = my::ResourceHandle::null();
     };
 
     static inline std::optional<CommonResources> _common_resources = std::nullopt;
@@ -84,6 +89,33 @@ class PointCloudImpl : public PointCloud
             sampler_res.sampler.wrap_z = my::SamplerParams::Wrap::Repeat;
             sampler_res.use_mipmaps = false;
             res.data_sampler = render->rc->alloc(&sampler_res);
+
+            {
+                const uint32_t zeros[] = {0, 0};
+                std::span<const std::byte> tex_data =
+                    std::as_bytes(std::span<const uint32_t>(zeros));
+
+                my::TextureResource tex_res;
+                tex_res.layout.type = my::TextureLayout::Type2D;
+                tex_res.layout.format = my::TextureFormat::RG32UI;
+                tex_res.layout.width = 1;
+                tex_res.layout.height = 1;
+                tex_res.layout.depth = 1;
+                tex_res.layout.levels = 1;
+                tex_res.data = {&tex_data, 1};
+                tex_res.generate_mipmaps = false;
+
+                res.fallback_feature_ids_texture = render->rc->alloc(
+                    &tex_res, hrz::monitoring::systems::PointCloud,
+                    {{"content", "point cloud fallback feature ids"}});
+
+                tex_data = tex_data.first(sizeof(uint32_t));
+                tex_res.layout.format = my::TextureFormat::R32UI;
+
+                res.fallback_selection_texture = render->rc->alloc(
+                    &tex_res, hrz::monitoring::systems::PointCloud,
+                    {{"content", "point cloud fallback selection"}});
+            }
 
             _common_resources = res;
         }
@@ -198,7 +230,7 @@ class PointCloudImpl : public PointCloud
     >
         _feature_colors_texture;
 
-    hrz::selection::SelectionStorageUint32TextureMultiIndex _selection_texture;
+    std::optional<hrz::selection::SelectionStorageUint32TextureMultiIndex> _selection_texture;
 
     std::optional<UniformData> _uniform_data_to_update;
 
@@ -210,8 +242,7 @@ public:
         const UniformData& uniform_data) :
         _has_transparent_color(geometry.has_transparent_color),
         _feature_ids_texture(owner, {{"content", "point cloud feature ids"}}),
-        _feature_colors_texture(owner, {{"content", "point cloud feature colors"}}),
-        _selection_texture(geometry.batch_count, owner, {{"content", "point cloud selection"}})
+        _feature_colors_texture(owner, {{"content", "point cloud feature colors"}})
     {
         _init_common_resources(render);
 
@@ -274,24 +305,39 @@ public:
         auto feature_ids_data = geometry.feature_ids.get_cdata();
         auto feature_ids = feature_ids_data.as_span();
 
-        _feature_ids_texture.set(feature_ids);
-        _feature_ids_texture.update(render);
-        _renderable.render_data.feature_ids_texture = _feature_ids_texture.get_resource();
-
-        if (feature_ids_data.size() == geometry.batch_count)
+        if (!feature_ids.empty())
         {
-            for (uint32_t i = 0; i < geometry.batch_count; ++i)
+            _feature_ids_texture.set(feature_ids);
+            _feature_ids_texture.update(render);
+            _renderable.render_data.feature_ids_texture = _feature_ids_texture.get_resource();
+
+            _selection_texture = {hrz::selection::SelectionStorageUint32TextureMultiIndex(
+                geometry.batch_count, owner, {{"content", "point cloud selection"}})};
+
+            if (feature_ids_data.size() == geometry.batch_count)
             {
-                _selection_texture.register_indirection(feature_ids[i], i);
+                for (uint32_t i = 0; i < geometry.batch_count; ++i)
+                {
+                    _selection_texture->register_indirection(feature_ids[i], i);
+                }
             }
         }
+        else
+        {
+            _renderable.render_data.feature_ids_texture =
+                _common_resources->fallback_feature_ids_texture;
+        }
 
-        _renderable.render_data.selection_texture = _selection_texture.get_texture(render);
+        // The selection texture is created lazily, on the first selection.
+        _renderable.render_data.selection_texture = _common_resources->fallback_selection_texture;
     }
 
     void update_selection(const hrz::flat_hash_set<uint64_t>& selected_features) override
     {
-        _selection_texture.update_selection(selected_features);
+        if (_selection_texture.has_value())
+        {
+            _selection_texture->update_selection(selected_features);
+        }
     }
 
     void update_feature_colors(std::span<const lm::ubvec4> colors, bool has_transparent_color)
@@ -331,9 +377,10 @@ public:
         _renderable.render_data.has_transparency =
             _has_transparent_feature || _has_transparent_color;
 
-        if (_selection_texture.has_any_selected())
+        if (_selection_texture.has_value() && _selection_texture->has_any_selected())
         {
-            _selection_texture.work_gpu(render);
+            _selection_texture->work_gpu(render);
+            _renderable.render_data.selection_texture = _selection_texture->get_texture(render);
             _renderable.render_data.has_any_selected = true;
         }
         else
@@ -352,7 +399,10 @@ public:
 
         _feature_ids_texture.destroy(to_destroy);
         _feature_colors_texture.destroy(to_destroy);
-        _selection_texture.free_gpu_resources(to_destroy);
+        if (_selection_texture.has_value())
+        {
+            _selection_texture->free_gpu_resources(to_destroy);
+        }
     }
 };
 

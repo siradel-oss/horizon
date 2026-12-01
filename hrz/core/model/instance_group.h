@@ -17,16 +17,20 @@ class InstanceGroup
 {
     static const uint32_t Width = HRZ_S_INSTANCE_GROUP_DATA_TEXTURE_WIDTH;
 
-    using InstancePositionTextureResource = DataTexture<Width, my::TextureFormat::RGB32F, lm::vec3>;
+    template<my::TextureFormat Format, typename T>
+    using InstanceDataTexture = DataTexture<Width, Format, T, T, false>;
+
+    using InstancePositionTextureResource =
+        InstanceDataTexture<my::TextureFormat::RGB32F, lm::vec3>;
     using InstanceCompressedPositionTextureResource =
-        DataTexture<Width, my::TextureFormat::RGB16UI, lm::usvec3>;
-    using InstanceNormalTextureResource = DataTexture<Width, my::TextureFormat::RGB32F, lm::vec3>;
+        InstanceDataTexture<my::TextureFormat::RGB16UI, lm::usvec3>;
+    using InstanceNormalTextureResource = InstanceDataTexture<my::TextureFormat::RGB32F, lm::vec3>;
     using InstanceCompressedNormalTextureResource =
-        DataTexture<Width, my::TextureFormat::RGBA16UI, lm::usvec4>;
-    using InstanceScaleTextureResource = DataTexture<Width, my::TextureFormat::RGB32F, lm::vec3>;
-    using InstanceColorTextureResource = DataTexture<Width, my::TextureFormat::SRGBA8, lm::ubvec4>;
-    using InstancePickingIdsResource = DataTexture<Width, my::TextureFormat::R32UI, uint32_t>;
-    using InstanceFeatureIdsResource = DataTexture<Width, my::TextureFormat::RG32UI, uint64_t>;
+        InstanceDataTexture<my::TextureFormat::RGBA16UI, lm::usvec4>;
+    using InstanceScaleTextureResource = InstanceDataTexture<my::TextureFormat::RGB32F, lm::vec3>;
+    using InstanceColorTextureResource = InstanceDataTexture<my::TextureFormat::SRGBA8, lm::ubvec4>;
+    using InstancePickingIdsResource = InstanceDataTexture<my::TextureFormat::R32UI, uint32_t>;
+    using InstanceFeatureIdsResource = InstanceDataTexture<my::TextureFormat::RG32UI, uint64_t>;
     static_assert(
         sizeof(vector_data::FeatureIdHash) == sizeof(uint64_t),
         "Unsupported feature ID hash size");

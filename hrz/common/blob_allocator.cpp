@@ -85,8 +85,7 @@ namespace
 struct Blob
 {
     BlobState state = BlobState::NotAllocated;
-    double request_date = 0; // seconds
-    std::condition_variable_any condition;
+    double request_date = 0;    // seconds
     double allocation_date = 0; // seconds
 
     size_t size = 0;
@@ -1038,6 +1037,11 @@ struct BlobAllocator
     std::deque<BlobId> unallocated_root_blobs;
     std::shared_mutex mutex;
 
+    // Notified when a pending root blob gets allocated, or fails to.
+    // There is a single one for all blobs because `std::condition_variable_any`
+    // allocates memory when constructed, and blocking allocations are uncommon.
+    std::condition_variable_any pending_blob_condition;
+
     size_t unallocated_blob_count;
     size_t allocated_memory_size;
     uint32_t allocated_blob_count;
@@ -1206,7 +1210,7 @@ bool try_allocate_root_blob(BlobAllocator* allocator, BlobId blob_id, Blob* blob
         blob->state = BlobState::Allocated;
 
         // Wake the thread that may be waiting on this blob's allocation.
-        blob->condition.notify_all();
+        allocator->pending_blob_condition.notify_all();
 
         allocator->unallocated_blob_count -= 1;
         allocator->allocated_blob_count += 1;
@@ -1376,7 +1380,7 @@ void do_cancel_all_pending_allocations(BlobAllocator* allocator)
 
         // Wake the thread that may be waiting on this blob's allocation.
         // (Though the allocation failed.)
-        blob->condition.notify_all();
+        allocator->pending_blob_condition.notify_all();
     }
 
     allocator->unallocated_root_blobs.clear();
@@ -1450,7 +1454,8 @@ AllocationTicket allocate_blob(BlobAllocator* allocator, size_t size, bool block
 
         if (block)
         {
-            blob->condition.wait(lock, [blob] { return blob->state != BlobState::NotAllocated; });
+            allocator->pending_blob_condition.wait(
+                lock, [blob] { return blob->state != BlobState::NotAllocated; });
         }
     }
 
@@ -2216,7 +2221,7 @@ void work(BlobAllocator* allocator)
                     MAX_WAIT_DURATION);
 
                 blob->state = BlobState::Error;
-                blob->condition.notify_all();
+                allocator->pending_blob_condition.notify_all();
                 allocations_have_timed_out = true;
 
                 assert(allocator->unallocated_memory_size >= blob->size);

@@ -311,9 +311,10 @@ void update_refinement(
             : visibility.should_refine_in(ctx.visiting_in);
 
         // Don't refine tiles that have a viewer bounding volume we're not inside of.
-        if (tile.viewer_bounding_volume.has_value())
+        if (tile.has_viewer_bounding_volume())
         {
-            const auto& bounding_volume = tile.viewer_bounding_volume.value();
+            const auto& bounding_volume =
+                tileset->viewer_bounding_volumes.at(tile.viewer_bounding_volume_index);
 
             for (const auto& view_info : ctx.views_info)
             {
@@ -564,7 +565,9 @@ hrz::RenderRequest ThreeDTilesSystem::work_loaded_tileset(
 #if HRZ_DEBUG
     for (const auto tile_index : tileset->active_tiles)
     {
-        tileset->check_tile_invariants(tileset->tiles.at(tile_index));
+        const auto& tile = tileset->tiles.at(tile_index);
+        tileset->check_tile_invariants(tile);
+        tile.check_subtile_invariants(_subtile_pool);
     }
 #endif
 
@@ -643,7 +646,7 @@ hrz::RenderRequest ThreeDTilesSystem::work_tile_content(
 {
     auto& tile = tileset->tiles.at(tile_index);
 
-    for (auto& subtile : tile.subtiles)
+    for (auto& subtile : subtiles_of(tile))
     {
         subtile.work(_content_work_ctx);
     }
@@ -862,7 +865,7 @@ hrz::RenderRequest ThreeDTilesSystem::set_render_none_in(
 
 void ThreeDTilesSystem::update_external_tilesets_render_status(ThreeDTile& tile)
 {
-    for (const auto& subtile : tile.subtiles)
+    for (const auto& subtile : subtiles_of(tile))
     {
         if (const auto* content = std::get_if<ThreeDTile::TilesetContent>(&subtile.content);
             content && content->tileset_handle != 0)

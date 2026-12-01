@@ -118,6 +118,9 @@ struct SharedResources
     my::VertexInputStream fallback_compressed_uv_vertex_stream;
     my::VertexInputStream fallback_batch_id_vertex_stream;
     my::ResourceHandle fallback_texture;
+    // Used by batched models that have no feature ids, all zeros.
+    my::ResourceHandle fallback_feature_ids_texture;
+    my::ResourceHandle fallback_selection_texture;
     my::ResourceHandle fallback_color_sampler;
     my::ResourceHandle fallback_data_sampler;
 };

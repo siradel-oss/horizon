@@ -509,22 +509,33 @@ BatchedModelGeometry::BatchedModelGeometry(
     std::span<const vector_data::FeatureIdHash> feature_id_hashes) :
     ModelGeometry(object_id_offset, object_reference, feature_reference),
     _feature_ids_texture(
-        proto->resource_owner,
-        {{"model URI"_ss, proto->descriptor_uri}, {"contents"_ss, "feature ids texture"_ss}}),
+        !feature_id_hashes.empty() ? std::optional<FeatureIdsTextureResource>(
+                                         {proto->resource_owner,
+                                          {{"model URI"_ss, proto->descriptor_uri},
+                                           {"contents"_ss, "feature ids texture"_ss}}})
+                                   : std::nullopt),
+    _selection_storage(
+        !feature_id_hashes.empty()
+            ? std::optional<selection::SelectionStorageUint32TextureMultiIndex>(
+                  {feature_id_hashes.size(),
+                   proto->resource_owner,
+                   {{"model URI"_ss, proto->descriptor_uri}}})
+            : std::nullopt),
     _colors_texture(
         proto->resource_owner,
         {{"model URI"_ss, proto->descriptor_uri}, {"contents"_ss, "feature colors"_ss}})
 {
-    _feature_ids_texture.set(feature_id_hashes);
-
-    _selection_storage = selection::SelectionStorageUint32TextureMultiIndex(
-        feature_id_hashes.size(), proto->resource_owner, {{"model URI"_ss, proto->descriptor_uri}});
-    if (feature_id_hashes.size() == batch_length)
+    if (_feature_ids_texture.has_value())
     {
-        for (size_t batch_id = 0; batch_id < feature_id_hashes.size(); ++batch_id)
+        _feature_ids_texture->set(feature_id_hashes);
+
+        if (feature_id_hashes.size() == batch_length)
         {
-            _selection_storage.register_indirection(
-                feature_id_hashes[batch_id], (uint32_t)batch_id);
+            for (size_t batch_id = 0; batch_id < feature_id_hashes.size(); ++batch_id)
+            {
+                _selection_storage->register_indirection(
+                    feature_id_hashes[batch_id], (uint32_t)batch_id);
+            }
         }
     }
 
@@ -536,9 +547,15 @@ BatchedModelGeometry::BatchedModelGeometry(
 
 void BatchedModelGeometry::destroy(ModelPrototype* proto)
 {
-    _feature_ids_texture.destroy(proto->to_destroy);
+    if (_feature_ids_texture.has_value())
+    {
+        _feature_ids_texture->destroy(proto->to_destroy);
+    }
+    if (_selection_storage.has_value())
+    {
+        _selection_storage->free_gpu_resources(proto->to_destroy);
+    }
     _colors_texture.destroy(proto->to_destroy);
-    _selection_storage.free_gpu_resources(proto->to_destroy);
     ModelGeometry::destroy(proto);
 }
 
@@ -582,13 +599,17 @@ void BatchedModelGeometry::on_add_stream(
 
 void BatchedModelGeometry::build(ModelPrototype* proto, SharedResources* sr, Render* render)
 {
-    assert(!_feature_ids_texture.get_resource());
-    _feature_ids_texture.update(render);
+    if (_feature_ids_texture.has_value())
+    {
+        assert(!_feature_ids_texture->get_resource());
+        _feature_ids_texture->update(render);
+    }
 
     assert(!_colors_texture.get_resource());
     _colors_texture.update(render);
 
-    if (_feature_ids_texture.status() == DataTextureStatus::Error
+    if ((_feature_ids_texture.has_value()
+         && _feature_ids_texture->status() == DataTextureStatus::Error)
         || _colors_texture.status() == DataTextureStatus::Error)
     {
         set_status_to_error();
@@ -602,7 +623,10 @@ void BatchedModelGeometry::build(ModelPrototype* proto, SharedResources* sr, Ren
 void BatchedModelGeometry::set_selection(
     const hrz::flat_hash_set<vector_data::FeatureIdHash>& selected_objects)
 {
-    _selection_storage.update_selection(selected_objects);
+    if (_selection_storage)
+    {
+        _selection_storage->update_selection(selected_objects);
+    }
 }
 
 void BatchedModelGeometry::set_colors(std::span<const lm::ubvec4> colors)
@@ -622,7 +646,12 @@ void BatchedModelGeometry::set_colors(std::span<const lm::ubvec4> colors)
 
 void BatchedModelGeometry::update_gpu_data(Render* render)
 {
-    _selection_storage.work_gpu(render);
+    // The selection texture is created lazily, on the first selection.
+    if (_selection_storage.has_value() && _selection_storage->has_any_selected())
+    {
+        _selection_storage->work_gpu(render);
+    }
+
     _colors_texture.update(render);
 }
 
@@ -631,17 +660,25 @@ void BatchedModelGeometry::patch_render_data(
     SharedResources* sr,
     RenderablePrimitive::MeshRenderData* render_data)
 {
+    const bool has_any_selected =
+        _selection_storage.has_value() && _selection_storage->has_any_selected();
+
+    const my::ResourceHandle selection_texture =
+        has_any_selected ? _selection_storage->get_texture(render) : sr->fallback_selection_texture;
+    const my::ResourceHandle feature_ids_texture = _feature_ids_texture.has_value()
+        ? _feature_ids_texture->get_resource()
+        : sr->fallback_feature_ids_texture;
+
     const my::TextureBinding texture_bindings[] = {
-        {B3dm_FeatureSelectionSampler, _selection_storage.get_texture(render),
-         sr->fallback_data_sampler},
+        {B3dm_FeatureSelectionSampler, selection_texture, sr->fallback_data_sampler},
         {B3dm_FeatureColorSampler, _colors_texture.get_resource(), sr->fallback_data_sampler},
-        {B3dm_FeatureIdsSampler, _feature_ids_texture.get_resource(), sr->fallback_data_sampler},
+        {B3dm_FeatureIdsSampler, feature_ids_texture, sr->fallback_data_sampler},
     };
 
     render_data->texture_bindings = render->rd->as_queue().write_n(texture_bindings);
 
     render_data->is_transparent |= _has_transparent_feature_colors;
-    render_data->render_selection |= _selection_storage.has_any_selected();
+    render_data->render_selection |= has_any_selected;
 }
 
 SingleModelGeometryH create_single_model_geometry(

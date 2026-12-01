@@ -1,16 +1,19 @@
 # SPDX-FileCopyrightText: Copyright 2018 Siradel
 # SPDX-License-Identifier: MIT
 
-load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
 load("@emsdk//emscripten_toolchain:wasm_rules.bzl", "wasm_cc_binary")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_import.bzl", "cc_import")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 def _em_cc_binary(name, visibility = ["//visibility:public"], **kwargs):
+    # emcc names the wasm module after the basename of its output. The binary is put
+    # in a subdirectory, so that its basename can be `name`  without conflicting with
+    # the alias defined in hrz_cc_shared.
+    cc_target = name + "_cc/" + name
+
     cc_binary(
-        name = name + "_cc",
+        name = cc_target,
         features = ["-wasm_warnings_as_errors"],
         # This target won't build successfully on its own because of missing emscripten
         # headers etc. Therefore, we hide it from wildcards.
@@ -20,30 +23,13 @@ def _em_cc_binary(name, visibility = ["//visibility:public"], **kwargs):
 
     wasm_cc_binary(
         name = name + "_wasm_cc",
-        cc_target = ":" + name + "_cc",
+        cc_target = ":" + cc_target,
         threads = "emscripten",
         exit_runtime = True,
         outputs = [
-            name + "_cc.wasm",
-            name + "_cc.js",
+            name + ".wasm",
+            name + ".js",
         ],
-    )
-
-    copy_file(
-        name = name + "_rename_wasm_file",
-        src = name + "_cc.wasm",
-        out = name + ".wasm",
-        visibility = visibility,
-    )
-
-    expand_template(
-        name = name + "_rename_js_file",
-        template = name + "_cc.js",
-        out = name + ".js",
-        substitutions = {
-            name + "_cc.wasm": name + ".wasm",
-            "new URL(\"" + name + "_cc\"": "new URL(\"" + name + "\"",
-        },
         visibility = visibility,
     )
 

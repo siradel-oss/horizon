@@ -201,7 +201,7 @@ void ThreeDTilesSystem::trigger_restyling(Tileset* tileset, bool reload_attribut
 {
     for (auto& tile : tileset->tiles)
     {
-        for (auto& subtile : tile.subtiles)
+        for (auto& subtile : subtiles_of(tile))
         {
             subtile.needs_restyling = true;
             subtile.needs_attribute_reload |= reload_attributes;
@@ -463,7 +463,7 @@ ThreeDTilesSystem::AttributeRequestTarget ThreeDTilesSystem::find_subtile_for_at
 
     if (id.subtile_index >= tile.subtiles.size()) return {};
 
-    return {tileset, &tile, &tile.subtiles.at(id.subtile_index)};
+    return {tileset, &tile, _subtile_pool.get_object(tile.subtiles.at(id.subtile_index))};
 }
 
 void ThreeDTilesSystem::apply_attribute_data(
@@ -579,7 +579,7 @@ hrz::RenderRequest ThreeDTilesSystem::work_tile_styling(
     if (tile.load_status() == ThreeDTile::LoadStatus::LOADED
         || tile.load_status() == ThreeDTile::LoadStatus::RENDERABLE)
     {
-        for (auto& subtile : tile.subtiles)
+        for (auto& subtile : subtiles_of(tile))
         {
             if (!subtile.can_be_styled()) continue;
             render_request |= work_subtile_styling(tileset, tile, subtile, ctx);

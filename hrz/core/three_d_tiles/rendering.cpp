@@ -152,7 +152,7 @@ hrz::RenderRequest ThreeDTilesSystem::work_gpu(hrz::Render* render, hrz::BlobAll
 
             bool has_unstyled_subtiles = false;
 
-            for (auto& subtile : tile.subtiles)
+            for (auto& subtile : subtiles_of(tile))
             {
                 // Style data must be set before the content's GPU work,
                 // which is where i3dm uploads its colors.
@@ -212,7 +212,7 @@ void ThreeDTilesSystem::draw(hrz::Render* render, hrz::AttributionRegistry* attr
 
             if (!draw_in.any()) continue;
 
-            for (auto& subtile : tile.subtiles)
+            for (auto& subtile : subtiles_of(tile))
             {
                 if (subtile.attribute_attributions)
                 {

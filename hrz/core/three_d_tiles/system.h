@@ -22,6 +22,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -234,6 +235,8 @@ private:
     hrz::flat_hash_set<TilesetH> _loaded_tilesets;
     hrz::flat_hash_set<TilesetH> _removed_tilesets;
 
+    SubtilePool _subtile_pool;
+
     hrz::model::SharedResources* _model_shared_resources = nullptr;
     hrz::model::SharedResources* _model_shared_resources_instanced = nullptr;
 
@@ -252,6 +255,20 @@ private:
     uint32_t _tile_depth_uniform_id = ~(uint32_t)0;
 
     hrz::vector_data::VectorDataLoaderChannel _vector_data_channel;
+
+    auto subtiles_of(ThreeDTile& tile)
+    {
+        return std::views::transform(
+            tile.subtiles, [this](SubtileH handle) -> ThreeDTile::Subtile&
+            { return *_subtile_pool.get_object(handle); });
+    }
+
+    auto subtiles_of(const ThreeDTile& tile) const
+    {
+        return std::views::transform(
+            tile.subtiles, [this](SubtileH handle) -> const ThreeDTile::Subtile&
+            { return *_subtile_pool.get_object(handle); });
+    }
 
     template<ContentSubtileVisitor VISITOR>
     void visit_tiles(TilesetH handle, const VISITOR& visitor);
@@ -469,7 +486,7 @@ void ThreeDTilesSystem::visit_tiles(TilesetH handle, const VISITOR& visitor)
 
     for (auto& tile : tileset->tiles)
     {
-        for (auto& subtile : tile.subtiles)
+        for (auto& subtile : subtiles_of(tile))
         {
             std::visit(
                 hrz::overload{
