@@ -124,7 +124,7 @@ struct ModelData
 struct ModelGeometry
 {
     std::vector<lm::vec3> positions;
-    std::vector<lm::usvec4> normals;
+    std::vector<lm::vec3> normals;
     std::vector<lm::vec3> scales;
     std::vector<lm::ubvec4> colors; // sRGB
     std::vector<hrz::vector_data::FeatureIdHash> feature_ids;

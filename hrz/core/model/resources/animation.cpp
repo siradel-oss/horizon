@@ -120,8 +120,8 @@ struct AccessorDecoder
     template<bool kNormalized, std::convertible_to<float> T, int N>
     static constexpr lm::Vector<float, N> convert(const lm::Vector<T, N>& vec)
     {
-        return lm::apply(
-            std::make_integer_sequence<int, N>{}, FloatConvertOp<T, kNormalized>{}, vec);
+        constexpr auto convert_op = FloatConvertOp<T, kNormalized>{};
+        return lm::apply(std::make_integer_sequence<int, N>{}, convert_op, vec);
     }
 
     template<typename VecType, typename T, int N, bool kNormalized>
@@ -152,7 +152,7 @@ struct AccessorDecoder
         }
     }
 
-    template<typename T, int N, bool kNormalized>
+    template<typename T, int N, bool kNormalized, bool kIsScaled>
     void apply()
     {
         if constexpr (N == 1)

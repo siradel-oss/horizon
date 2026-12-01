@@ -198,9 +198,7 @@ struct InstanceGroupData
     lm::dmat4 transform;
     my::CullModifier cull_modifier;
     std::span<const lm::vec3> positions;
-    std::span<const lm::usvec3> compressed_positions;
     std::span<const lm::vec3> normals;
-    std::span<const lm::usvec4> compressed_normals;
     std::span<const lm::vec3> scales;
     std::span<const lm::ubvec4> colors;
 
@@ -213,9 +211,6 @@ struct InstanceGroupData
     // allocate memory for the indirection if they don't have per instance IDs.
     std::span<const vector_data::FeatureIdHash> feature_id_per_object;
     std::span<const vector_data::FeatureIdHash> feature_id_per_instance;
-
-    VertexCompressionParamsUniformData position_compression;
-    VertexCompressionParamsUniformData normal_compression;
 };
 
 struct InstanceGroupH

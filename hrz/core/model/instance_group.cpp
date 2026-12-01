@@ -4,6 +4,7 @@
 #include "hrz/core/model/instance_group.h"
 
 #include "hrz/common/geo.h"
+#include "hrz/common/vertex_utils.h"
 #include "hrz/core/model/prototype.h"
 
 namespace hrz::model
@@ -18,10 +19,6 @@ InstanceGroup::InstanceGroup(
     _positions_texture(
         resource_owner,
         {{"contents", "instance positions"}, {"model URI", model_uri}}),
-    _compressed_positions_texture(
-        resource_owner,
-        {{"contents", "instance compressed positions"}, {"model URI", model_uri}}),
-    _normals_texture(resource_owner, {{"contents", "instance normals"}, {"model URI", model_uri}}),
     _compressed_normals_texture(
         resource_owner,
         {{"contents", "instance compressed normals"}, {"model URI", model_uri}}),
@@ -47,8 +44,6 @@ void InstanceGroup::destroy(ModelPrototype* proto)
     }
 
     _positions_texture.destroy(proto->to_destroy);
-    _compressed_positions_texture.destroy(proto->to_destroy);
-    _normals_texture.destroy(proto->to_destroy);
     _compressed_normals_texture.destroy(proto->to_destroy);
     _scales_texture.destroy(proto->to_destroy);
     _colors_texture.destroy(proto->to_destroy);
@@ -62,19 +57,16 @@ InstanceGroupStatus InstanceGroup::status() const
 {
     if (_needs_to_upload_data) return InstanceGroupStatus::Loading;
 
-    DataTextureStatus texture_statuses[8];
+    DataTextureStatus texture_statuses[6];
     texture_statuses[0] = _positions_texture.status();
-    texture_statuses[1] = _normals_texture.status();
-    texture_statuses[2] = _scales_texture.status();
-    texture_statuses[3] = _colors_texture.status();
-    texture_statuses[4] = _picking_ids_texture.status();
-    texture_statuses[5] = _feature_ids_texture.status();
-    texture_statuses[6] = _compressed_positions_texture.status();
-    texture_statuses[7] = _compressed_normals_texture.status();
+    texture_statuses[1] = _scales_texture.status();
+    texture_statuses[2] = _colors_texture.status();
+    texture_statuses[3] = _picking_ids_texture.status();
+    texture_statuses[4] = _feature_ids_texture.status();
+    texture_statuses[5] = _compressed_normals_texture.status();
 
-    for (size_t i = 0; i < 8; ++i)
+    for (const auto status : texture_statuses)
     {
-        auto status = texture_statuses[i];
         if (status == DataTextureStatus::Error) return InstanceGroupStatus::Error;
         if (status == DataTextureStatus::Uninitialized || status == DataTextureStatus::Stale)
         {
@@ -110,8 +102,6 @@ void InstanceGroup::work_gpu(ModelPrototype* proto, Render* render)
         }
 
         _positions_texture.update(render);
-        _compressed_positions_texture.update(render);
-        _normals_texture.update(render);
         _compressed_normals_texture.update(render);
         _scales_texture.update(render);
         _colors_texture.update(render);
@@ -152,7 +142,7 @@ BSphere<double> InstanceGroup::compute_instanced_primitive_bsphere(
 
 void InstanceGroup::set_data(ModelPrototype* proto, const InstanceGroupData& group_data)
 {
-    assert(!group_data.positions.empty() || !group_data.compressed_positions.empty());
+    assert(!group_data.positions.empty());
 
     lm::dvec3 group_position = lm::dvec3(
         group_data.transform.col[3].x, group_data.transform.col[3].y,
@@ -166,28 +156,18 @@ void InstanceGroup::set_data(ModelPrototype* proto, const InstanceGroupData& gro
     const bool has_feature_ids_per_object = !group_data.feature_id_per_object.empty();
     const bool has_feature_ids_per_instance = !group_data.feature_id_per_instance.empty();
 
-    bool has_normals = !group_data.normals.empty() || !group_data.compressed_normals.empty();
-    bool use_compressed_normals =
-        !group_data.compressed_normals.empty() && group_data.normals.empty();
-    bool use_compressed_positions =
-        !group_data.compressed_positions.empty() && group_data.positions.empty();
+    const bool has_normals = !group_data.normals.empty();
 
-    _instance_count = use_compressed_positions ? group_data.compressed_positions.size()
-                                               : group_data.positions.size();
+    _instance_count = group_data.positions.size();
 
-    bool has_unique_scale =
+    const bool has_unique_scale =
         _instance_count != group_data.scales.size() && group_data.scales.size() == 1;
-    bool has_unique_color =
+    const bool has_unique_color =
         _instance_count != group_data.colors.size() && group_data.colors.size() == 1;
 
     _ubo_data.linear_transform = lm::mat3(group_data.transform);
-    _ubo_data.position_compression = group_data.position_compression;
-    _ubo_data.normal_compression = group_data.normal_compression;
 
     assert(group_data.normals.empty() || group_data.normals.size() == 2 * _instance_count);
-    assert(
-        group_data.compressed_normals.empty()
-        || group_data.compressed_normals.size() == _instance_count);
     assert(has_unique_scale || group_data.scales.size() == _instance_count);
     assert(has_unique_color || group_data.colors.size() == _instance_count);
     assert(group_data.object_ids.size() == _instance_count);
@@ -198,22 +178,18 @@ void InstanceGroup::set_data(ModelPrototype* proto, const InstanceGroupData& gro
         _instance_count, proto->resource_owner, {{"model URI"_ss, proto->descriptor_uri}});
 
     // @Todo Handle group resize
-    std::span<lm::vec3> instance_positions =
-        _positions_texture.resize_and_get_data(use_compressed_positions ? 0 : _instance_count);
-    std::span<lm::usvec3> instance_compressed_positions =
-        _compressed_positions_texture.resize_and_get_data(
-            use_compressed_positions ? _instance_count : 0);
-    std::span<lm::vec3> instance_normals =
-        _normals_texture.resize_and_get_data(use_compressed_normals ? 0 : 2 * _instance_count);
-    std::span<lm::usvec4> instance_compressed_normals =
-        _compressed_normals_texture.resize_and_get_data(
-            use_compressed_normals ? _instance_count : 0);
-    std::span<lm::vec3> instance_scales = _scales_texture.resize_and_get_data(
+    const std::span<lm::vec3> instance_positions =
+        _positions_texture.resize_and_get_data(_instance_count);
+    const std::span<lm::usvec4> instance_compressed_normals =
+        _compressed_normals_texture.resize_and_get_data(_instance_count);
+    const std::span<lm::vec3> instance_scales = _scales_texture.resize_and_get_data(
         std::min(_instance_count, (uint32_t)group_data.scales.size()));
-    std::span<lm::ubvec4> instance_colors = _colors_texture.resize_and_get_data(
+    const std::span<lm::ubvec4> instance_colors = _colors_texture.resize_and_get_data(
         std::min(_instance_count, (uint32_t)group_data.colors.size()));
-    std::span<uint32_t> picking_ids = _picking_ids_texture.resize_and_get_data(_instance_count);
-    std::span<uint64_t> feature_ids = _feature_ids_texture.resize_and_get_data(_instance_count);
+    const std::span<uint32_t> picking_ids =
+        _picking_ids_texture.resize_and_get_data(_instance_count);
+    const std::span<uint64_t> feature_ids =
+        _feature_ids_texture.resize_and_get_data(_instance_count);
 
     // @Todo Reset selection indirection on resize maybe
 
@@ -223,89 +199,66 @@ void InstanceGroup::set_data(ModelPrototype* proto, const InstanceGroupData& gro
     std::vector<lm::dvec3> points;
     points.reserve(_instance_count);
 
-    lm::dmat3 group_linear_xform = lm::dmat3(
-        lm::dvec3(group_data.transform.x.xyz), lm::dvec3(group_data.transform.y.xyz),
-        lm::dvec3(group_data.transform.z.xyz));
-
-    auto fetch_instance_position = [&](uint32_t instance) -> lm::dvec3
-    {
-        if (use_compressed_positions)
-        {
-            return lm::dvec3(group_data.compressed_positions[instance])
-                * group_data.position_compression.quantization_scale
-                + group_data.position_compression.quantization_mins;
-        }
-        else
-        {
-            return lm::dvec3(group_data.positions[instance]);
-        }
-    };
+    const lm::dmat3 inverse_group_linear_transform = lm::inverse(lm::dmat3(group_data.transform));
+    const double group_transform_max_scale = std::sqrt(
+        std::max(
+            {lm::length2(group_data.transform.x.xyz), lm::length2(group_data.transform.y.xyz),
+             lm::length2(group_data.transform.z.xyz)}));
 
     for (uint32_t instance = 0; instance < _instance_count; ++instance)
     {
-        lm::dvec3 local_position = fetch_instance_position(instance);
-        lm::dvec3 global_position = group_data.transform.w.xyz + local_position;
+        const lm::dvec3 local_position = group_data.positions[instance];
+        const lm::dvec3 global_position = (group_data.transform * lm::dvec4(local_position, 1)).xyz;
 
-        lm::dvec4 x, y;
+        lm::dvec3 x{1, 0, 0}, y{0, 1, 0};
         if (has_normals)
         {
-            if (use_compressed_normals)
-            {
-                x = lm::dvec4(1, 0, 0, 0);
-                y = lm::dvec4(0, 1, 0, 0);
-            }
-            else
-            {
-                x.xyz = lm::normalize(group_linear_xform * group_data.normals[2 * instance + 0]);
-                y.xyz = lm::normalize(group_linear_xform * group_data.normals[2 * instance + 1]);
-            }
+            x = lm::normalize(group_data.normals[2 * instance + 0]);
+            y = lm::normalize(group_data.normals[2 * instance + 1]);
         }
         else if (group_data.use_enu_orientation)
         {
-            lm::dmat4 enu_frame =
+            // The spec says that the ENU frame should be computed "at its cartographic
+            // position".
+            // Cesium does instance position + RTC_CENTER, before the tile transform.
+            // We follow the spec.
+            // This is not specific to i3dms anyway, and i3dms are deprecated.
+            const lm::dmat4 enu_frame =
                 hrz::ecef_to_enu_rotation_matrix_for_geo(hrz::ecef_to_geo2(global_position));
-            x = lm::dvec4(enu_frame.x.x, enu_frame.y.x, enu_frame.z.x, 0);
-            y = lm::dvec4(enu_frame.x.y, enu_frame.y.y, enu_frame.z.y, 0);
-        }
-        else
-        {
-            x = lm::dvec4(1, 0, 0, 0);
-            y = lm::dvec4(0, 1, 0, 0);
-        }
-        lm::dvec4 z = lm::dvec4(lm::normalize(lm::cross(x.xyz, y.xyz)), 0);
 
-        lm::dvec3 scale = has_unique_scale ? lm::dvec3(group_data.scales[0])
-                                           : lm::dvec3(group_data.scales[instance]);
-
-        lm::dmat4 transform = lm::dmat4(
-            lm::dvec4(x * scale.x), lm::dvec4(y * scale.y), lm::dvec4(z * scale.z),
-            lm::dvec4(local_position, 1));
-        _max_scale = std::max(_max_scale, (double)std::abs(lm::determinant(lm::mat3(transform))));
-
-        if (use_compressed_positions)
-        {
-            instance_compressed_positions[instance] =
-                lm::usvec3(group_data.compressed_positions[instance]);
-        }
-        else
-        {
-            instance_positions[instance] = group_data.positions[instance];
+            // The frame we compute here is at the global position. But in the shaders
+            // we'll apply the group transform so we need to un-apply it here so that
+            // when it's applied later, we get the correct ENU frame.
+            x = lm::normalize(
+                inverse_group_linear_transform
+                * lm::dvec3(enu_frame.x.x, enu_frame.y.x, enu_frame.z.x));
+            y = lm::normalize(
+                inverse_group_linear_transform
+                * lm::dvec3(enu_frame.x.y, enu_frame.y.y, enu_frame.z.y));
         }
 
-        if (use_compressed_normals)
+        const lm::dvec3 scale = has_unique_scale ? lm::dvec3(group_data.scales[0])
+                                                 : lm::dvec3(group_data.scales[instance]);
+
+        _max_scale = std::max(
+            _max_scale,
+            group_transform_max_scale
+                * std::max({std::abs(scale.x), std::abs(scale.y), std::abs(scale.z)}));
+
+        instance_positions[instance] = group_data.positions[instance];
+
         {
-            instance_compressed_normals[instance] = group_data.compressed_normals[instance];
-        }
-        else
-        {
-            instance_normals[2 * instance + 0] = lm::vec3(x.xyz);
-            instance_normals[2 * instance + 1] = lm::vec3(y.xyz);
+            const auto x_compressed = hrz::octahedral_compress_normal(lm::vec3(x));
+            const auto y_compressed = hrz::octahedral_compress_normal(lm::vec3(y));
+            instance_compressed_normals[instance] = lm::usvec4(
+                x_compressed & 0xffff, (x_compressed >> 16) & 0xffff, y_compressed & 0xffff,
+                (y_compressed >> 16) & 0xffff);
         }
 
-        uint32_t scale_index = has_unique_scale ? 0 : instance;
+        const uint32_t scale_index = has_unique_scale ? 0 : instance;
         instance_scales[scale_index] = lm::vec3(group_data.scales[scale_index]);
 
-        uint32_t color_index = has_unique_color ? 0 : instance;
+        const uint32_t color_index = has_unique_color ? 0 : instance;
         instance_colors[color_index] = group_data.colors[color_index];
         if (instance_colors[color_index].a != 0xff && instance_colors[color_index].a != 0)
         {
@@ -360,7 +313,7 @@ void InstanceGroup::set_selection(const hrz::flat_hash_set<uint64_t>& selected_o
 
 std::span<const my::UboBinding> InstanceGroup::write_ubo_bindings(Render* render, SharedResources*)
 {
-    my::UboBinding binding = {UboGroupParams, _ubo, 0, sizeof(InstanceGroupUniformData)};
+    const my::UboBinding binding = {UboGroupParams, _ubo, 0, sizeof(InstanceGroupUniformData)};
     return {render->rd->as_queue().write(binding), 1};
 }
 
@@ -375,9 +328,6 @@ std::span<const my::TextureBinding> InstanceGroup::write_texture_bindings(
     const my::TextureBinding bindings[] = {
         {Instanced_SelectionSampler, selection_texture, sr->fallback_data_sampler},
         {Instanced_PositionSampler, _positions_texture.get_resource(), sr->fallback_data_sampler},
-        {Instanced_CompressedPositionSampler, _compressed_positions_texture.get_resource(),
-         sr->fallback_data_sampler},
-        {Instanced_NormalSampler, _normals_texture.get_resource(), sr->fallback_data_sampler},
         {Instanced_CompressedNormalSampler, _compressed_normals_texture.get_resource(),
          sr->fallback_data_sampler},
         {Instanced_ScaleSampler, _scales_texture.get_resource(), sr->fallback_data_sampler},
@@ -404,7 +354,7 @@ InstanceGroupH create_instance_group(
     uint32_t object_id_offset,
     const InstanceGroupData& data)
 {
-    uint64_t handle = proto->instance_group_pool.alloc(
+    const uint64_t handle = proto->instance_group_pool.alloc(
         object_id_offset, obj_ref, feature_ref, proto->resource_owner, proto->descriptor_uri);
     auto* group = proto->instance_group_pool.get_object(handle);
     group->set_data(proto, data);
@@ -447,7 +397,7 @@ void set_instance_group_selection(
 
 InstanceGroupStatus get_instance_group_status(ModelPrototype* proto, InstanceGroupH handle)
 {
-    InstanceGroup* group = proto->instance_group_pool.get_object(handle.o);
+    const InstanceGroup* group = proto->instance_group_pool.get_object(handle.o);
     if (group)
     {
         return group->status();

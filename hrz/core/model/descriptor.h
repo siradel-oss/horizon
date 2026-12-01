@@ -169,17 +169,20 @@ struct ModelDescriptor
     {
     };
 
-    struct DiffuseMaterial
+    struct TexturedMaterial
     {
-        lm::vec4 color_factor;
-        std::optional<int> color_texture;
-        int uv_set;
+        int uv_set = 0;
+        std::optional<int> texture;
+        lm::mat3 transform = lm::mat3::identity();
     };
 
-    struct DataMaterial
+    struct DiffuseMaterial : public TexturedMaterial
     {
-        std::optional<int> data_texture;
-        int uv_set;
+        lm::vec4 color_factor;
+    };
+
+    struct DataMaterial : public TexturedMaterial
+    {
     };
 
     struct Material

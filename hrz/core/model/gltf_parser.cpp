@@ -16,33 +16,39 @@
 #include <rapidjson/error/en.h>
 #include <rapidjson/memorystream.h>
 
-#include <bit>
-
 namespace
 {
 
 using namespace hrz;
 using namespace hrz::model;
 
+#define SUPPORTED_EXTENSIONS               \
+    EXTENSION(EXT_texture_webp)            \
+    EXTENSION(KHR_draco_mesh_compression)  \
+    EXTENSION(KHR_texture_basisu)          \
+    EXTENSION(KHR_materials_variants)      \
+    EXTENSION(KHR_materials_unlit)         \
+    EXTENSION(KHR_texture_transform)       \
+    EXTENSION(KHR_mesh_quantization)       \
+    EXTENSION(SIRADEL_templated_image_url) \
+    EXTENSION(SIRADEL_data_texture)        \
+    EXTENSION(CESIUM_RTC)
+
 static constexpr const char* s_supported_extensions[] = {
-    "KHR_draco_mesh_compression", "EXT_texture_webp",    "KHR_texture_basisu",
-    "KHR_materials_variants",     "KHR_materials_unlit", "SIRADEL_templated_image_url",
-    "SIRADEL_data_texture",       "CESIUM_RTC"
+#define EXTENSION(name) #name,
+    SUPPORTED_EXTENSIONS
+#undef EXTENSION
 };
 static constexpr size_t MAX_MATERIAL_VARIANTS = 64;
 
 enum GltfExtension
 {
-    KHR_draco_mesh_compression = 0,
-    EXT_texture_webp,
-    KHR_texture_basisu,
-    KHR_materials_variants,
-    KHR_materials_unlit,
-    SIRADEL_templated_image_url,
-    SIRADEL_data_texture,
-    CESIUM_RTC,
 
-    SupportedGltfExtensionCount
+#define EXTENSION(name) name,
+    SUPPORTED_EXTENSIONS
+#undef EXTENSION
+
+        SupportedGltfExtensionCount
 };
 
 const rapidjson::Value& _get_gltf_extension(const rapidjson::Value& json, GltfExtension ext)
@@ -672,6 +678,53 @@ ModelDescriptor::AlphaMode _convert_alpha_mode(const char* str)
     }
 }
 
+void _parse_gltf_texture_info(
+    const rapidjson::Value& texture_info_json,
+    ModelDescriptor::TexturedMaterial* material)
+{
+    if (!texture_info_json.IsObject())
+    {
+        return;
+    }
+
+    material->texture = json::get_int(texture_info_json, "index");
+    material->uv_set = json::get_int_or(texture_info_json, "texCoord", 0);
+
+    const auto& texture_transform_json =
+        _get_gltf_extension(texture_info_json, KHR_texture_transform);
+    if (texture_transform_json.IsObject())
+    {
+        material->uv_set = json::get_int_or(texture_transform_json, "texCoord", material->uv_set);
+
+        lm::vec2 offset{}, scale{1.0F, 1.0F};
+        float rotation = 0.0F;
+
+        if (const auto& offset_json = json::get_member_or_null(texture_transform_json, "offset");
+            offset_json.IsArray())
+        {
+            json::copy_array_values(std::span<float>(offset.m), offset_json, 0.0F);
+        }
+
+        if (const auto& scale_json = json::get_member_or_null(texture_transform_json, "scale");
+            scale_json.IsArray())
+        {
+            json::copy_array_values(std::span<float>(scale.m), scale_json, 1.0F);
+        }
+
+        rotation = json::get_float_or(texture_transform_json, "rotation", 0.0F);
+
+        const float cos_r = std::cos(rotation);
+        const float sin_r = std::sin(rotation);
+        const lm::mat3 rotation_matrix{
+            {cos_r, -sin_r, 0.0F},
+            {sin_r, cos_r, 0.0F},
+            {0.0F, 0.0F, 1.0F}
+        };
+
+        material->transform = lm::translation(offset) * rotation_matrix * lm::scaling(scale);
+    }
+}
+
 void _parse_gltf_material(const rapidjson::Value& material_json, ModelDescriptor* descriptor)
 {
     ModelDescriptor::Material& material = descriptor->materials.emplace_back();
@@ -696,8 +749,7 @@ void _parse_gltf_material(const rapidjson::Value& material_json, ModelDescriptor
             json::get_member_or_null(pbr_json, "baseColorFactor"), 1.0F);
 
         const auto& texture_info_json = json::get_member_or_null(pbr_json, "baseColorTexture");
-        diffuse_material.color_texture = json::get_int(texture_info_json, "index");
-        diffuse_material.uv_set = json::get_int_or(texture_info_json, "texCoord", 0);
+        _parse_gltf_texture_info(texture_info_json, &diffuse_material);
 
         material.material = diffuse_material;
     }
@@ -708,8 +760,7 @@ void _parse_gltf_material(const rapidjson::Value& material_json, ModelDescriptor
         ModelDescriptor::DataMaterial data_material;
 
         const auto& texture_info_json = json::get_member_or_null(data_texture_json, "dataTexture");
-        data_material.data_texture = json::get_int(texture_info_json, "index");
-        data_material.uv_set = json::get_int_or(texture_info_json, "texCoord", 0);
+        _parse_gltf_texture_info(texture_info_json, &data_material);
 
         material.material = data_material;
         // @Todo(649) One day we'll want to get the alpha blend from the glTF model directly.

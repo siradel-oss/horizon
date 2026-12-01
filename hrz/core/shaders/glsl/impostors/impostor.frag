@@ -57,7 +57,7 @@ vec3 get_normal_frame()
     vec2 frame_uv = (v_frame + v_uv) / vec2(hrz_impostor.atlas_size);
     vec2 texel = texture(hrz_impostor_normal_texture, frame_uv).rg;
     // Need to convert from [0;1] to [-1;1] since texture was RG8
-    return octahedral_vec2_to_vec3(texel * 2.0 - vec2(1.0));
+    return octahedral_decode(texel * 2.0 - vec2(1.0));
 }
 
 void main()

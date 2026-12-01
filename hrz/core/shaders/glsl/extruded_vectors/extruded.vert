@@ -59,7 +59,7 @@ void main()
 
     v_color = vec4(srgb_to_linear(i_color.rgb), i_color.a);
     v_color.rgb *= v_color.a;
-    v_normal = view_normal_matrix * octahedral_decompress_normal(i_normal);
+    v_normal = view_normal_matrix * octahedral_decode_packed16(i_normal);
 
     do_sun_shadows(view_pos);
     do_viewshed(view_pos);

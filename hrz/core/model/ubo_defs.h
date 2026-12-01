@@ -19,19 +19,52 @@ enum
     MaterialCount = 2,
 };
 
-enum class DracoCompressionType : uint32_t
+enum class VertexCompressionType : uint32_t
 {
     None = 0,
+
     Quantized = 1,
-    OctEncoded = 2,
+
+    // Oct-encoded normals also use scale & offset because Draco encodes them
+    // in [0; 2^q-2]. So we use the same mechanism to remap them to [-1; 1].
+    Octahedral = 2,
 };
 
 struct VertexCompressionParamsUniformData
 {
-    lm::vec3 quantization_mins;
-    DracoCompressionType type;
-    lm::vec3 quantization_scale;
+    lm::vec3 offset;
+    VertexCompressionType type;
+    lm::vec3 scale;
     uint32_t _padding[1];
+
+    static VertexCompressionParamsUniformData octahedral(const lm::vec3& scale)
+    {
+        VertexCompressionParamsUniformData data{};
+        data.offset = lm::vec3(-1.0F);
+        data.type = VertexCompressionType::Octahedral;
+        data.scale = scale;
+        return data;
+    }
+
+    static VertexCompressionParamsUniformData none()
+    {
+        VertexCompressionParamsUniformData data{};
+        data.offset = lm::vec3(0.0F);
+        data.type = VertexCompressionType::None;
+        data.scale = lm::vec3(1.0F);
+        return data;
+    }
+
+    static VertexCompressionParamsUniformData quantized(
+        const lm::vec3& offset,
+        const lm::vec3& scale)
+    {
+        VertexCompressionParamsUniformData data{};
+        data.offset = offset;
+        data.type = VertexCompressionType::Quantized;
+        data.scale = scale;
+        return data;
+    }
 };
 
 HRZ_CHECK_UBO_SIZE(VertexCompressionParamsUniformData);
@@ -81,7 +114,8 @@ struct PrimitiveDrawMaterialUniformData
     float alpha_cutoff;
     bool32 use_data_texture;
     uint32_t _padding[1];
-    HRZ_UBO_STRUCT_FIELD(VertexCompressionParamsUniformData) uv_compression;
+    // The texture transform also contains the scale & offset for UV dequantization.
+    GlslStd140Mat3 texture_transform;
 };
 
 HRZ_CHECK_UBO_SIZE(PrimitiveDrawMaterialUniformData);
@@ -111,8 +145,6 @@ struct InstanceGroupUniformData
     lm::vec4 origin_high;
     lm::uvec3 feature_reference;
     uint32_t object_id_offset;
-    VertexCompressionParamsUniformData position_compression;
-    VertexCompressionParamsUniformData normal_compression;
     lm::uvec2 object_reference;
 };
 

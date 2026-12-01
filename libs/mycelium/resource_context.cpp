@@ -481,18 +481,18 @@ static my::ResourceHandle create_vertex_input(GLInstance* my, const VertexInputR
                 continue;
             }
 
-            GLBuffer* buffer_ptr = my->_buffers[get_resource_handle(stream.buffer)];
+            const GLBuffer* buffer_ptr = my->_buffers[get_resource_handle(stream.buffer)];
             if (buffer_ptr)
             {
                 glEnableVertexAttribArray(stream.index);
                 GL_ERROR();
                 my->bind_buffer(GL_ARRAY_BUFFER, *buffer_ptr);
 
-                if (!format_integer(stream.format))
+                if (!is_integer(stream.format))
                 {
                     glVertexAttribPointer(
                         stream.index, format_components(stream.format), format_type(stream.format),
-                        to_gl(format_normalized(stream.format)), stream.stride,
+                        to_gl(is_normalized(stream.format)), stream.stride,
                         (const void*)stream.offset);
                     GL_ERROR();
                 }

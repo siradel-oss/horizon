@@ -64,7 +64,6 @@ bool ThreeDTile::PntsContent::decode_pnts_feature_table(
 
     if (parser.has_semantic("POSITION"))
     {
-        geometry.quantized_volume_offset = lm::dvec3(0.0);
         geometry.quantized_volume_scale = lm::dvec3(1.0);
 
         auto positions_opt = parser.get_blob_array<lm::vec3>("POSITION", geometry.point_count, ba);
@@ -98,7 +97,10 @@ bool ThreeDTile::PntsContent::decode_pnts_feature_table(
             return false;
         }
 
-        geometry.quantized_volume_offset = quantized_volume_offset.value();
+        // The offset is applied in double precision through the RTC transform so it doesn't
+        // degrade the precision of the positions on the GPU.
+        subtile->rtc_transform =
+            subtile->rtc_transform * lm::translation(quantized_volume_offset.value());
         geometry.quantized_volume_scale = quantized_volume_scale.value();
         geometry.positions = std::move(positions_opt).value();
         geometry.positions_format = my::VertexFormat::UInt16Norm_3;
@@ -508,7 +510,6 @@ hrz::RenderRequest ThreeDTile::PntsContent::work_gpu(
             hrz::split_double(offset.z, uniform.rtc_low.z, uniform.rtc_high.z);
 
             uniform.quantized_position_scale = lm::vec3(_geometry->quantized_volume_scale);
-            uniform.quantized_position_offset = lm::vec3(_geometry->quantized_volume_offset);
         });
 
     _geometry->feature_ids = subtile.batches_to_feature_ids.hashes();

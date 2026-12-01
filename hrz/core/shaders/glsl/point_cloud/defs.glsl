@@ -13,9 +13,8 @@ layout(std140) uniform PointCloud
     bool lighting_enabled;
     vec3 quantized_position_scale;
     int clip_id;
-    vec3 quantized_position_offset;
-    uint object_id_offset;
     uvec2 object_reference;
+    uint object_id_offset;
     uint feature_color_blend_mode;
     uvec3 feature_reference;
     float feature_color_blend_strength;

@@ -716,39 +716,12 @@ glsl_program(
 )
 
 glsl_program(
-    name = "ThreeDTilesB3dmFloatBatchIds",
-    config = ":config",
-    defines = [
-        "GLTF_SINGLE",
-        "GLTF_VISUAL",
-        "B3DM_FLOAT_BATCH_IDS",
-        "B3DM_WITH_OVERLAY",
-    ],
-    frag = "glsl/three_d_tiles/b3dm/b3dm.frag",
-    vert = "glsl/three_d_tiles/b3dm/b3dm.vert",
-)
-
-glsl_program(
     name = "ThreeDTilesB3dm_picking",
     config = ":config",
     defines = [
         "GLTF_SINGLE",
         "GLTF_NON_VISUAL",
         "GLTF_PICKING",
-        "B3DM_WITH_OVERLAY",
-    ],
-    frag = "glsl/three_d_tiles/b3dm/b3dm.frag",
-    vert = "glsl/three_d_tiles/b3dm/b3dm.vert",
-)
-
-glsl_program(
-    name = "ThreeDTilesB3dmFloatBatchIds_picking",
-    config = ":config",
-    defines = [
-        "GLTF_SINGLE",
-        "GLTF_NON_VISUAL",
-        "GLTF_PICKING",
-        "B3DM_FLOAT_BATCH_IDS",
         "B3DM_WITH_OVERLAY",
     ],
     frag = "glsl/three_d_tiles/b3dm/b3dm.frag",
@@ -768,39 +741,12 @@ glsl_program(
 )
 
 glsl_program(
-    name = "ThreeDTilesB3dmFloatBatchIds_depth",
-    config = ":config",
-    defines = [
-        "GLTF_SINGLE",
-        "GLTF_NON_VISUAL",
-        "GLTF_DEPTH",
-        "B3DM_FLOAT_BATCH_IDS",
-    ],
-    frag = "glsl/three_d_tiles/b3dm/b3dm.frag",
-    vert = "glsl/three_d_tiles/b3dm/b3dm.vert",
-)
-
-glsl_program(
     name = "ThreeDTilesB3dm_selection",
     config = ":config",
     defines = [
         "GLTF_SINGLE",
         "GLTF_NON_VISUAL",
         "B3DM_SELECTION",
-        "B3DM_WITH_OVERLAY",
-    ],
-    frag = "glsl/three_d_tiles/b3dm/b3dm.frag",
-    vert = "glsl/three_d_tiles/b3dm/b3dm.vert",
-)
-
-glsl_program(
-    name = "ThreeDTilesB3dmFloatBatchIds_selection",
-    config = ":config",
-    defines = [
-        "GLTF_SINGLE",
-        "GLTF_NON_VISUAL",
-        "B3DM_SELECTION",
-        "B3DM_FLOAT_BATCH_IDS",
         "B3DM_WITH_OVERLAY",
     ],
     frag = "glsl/three_d_tiles/b3dm/b3dm.frag",
@@ -1146,10 +1092,6 @@ cc_shaders_collection(
         ":ThreeDTilesB3dm_depth",
         ":ThreeDTilesB3dm_picking",
         ":ThreeDTilesB3dm_selection",
-        ":ThreeDTilesB3dmFloatBatchIds",
-        ":ThreeDTilesB3dmFloatBatchIds_depth",
-        ":ThreeDTilesB3dmFloatBatchIds_picking",
-        ":ThreeDTilesB3dmFloatBatchIds_selection",
         ":SkyViewPrecompute",
         ":SkyTransmittancePrecompute",
         ":SkyRenderBackgroundSimple",

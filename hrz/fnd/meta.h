@@ -64,4 +64,23 @@ overload(Ts...) -> overload<Ts...>;
 template<typename T, typename... Ts>
 concept is_one_of = (std::same_as<T, Ts> || ...);
 
+template<typename T, typename R>
+concept BooleanInvocable = requires(T t) {
+    { t(std::true_type{}) } -> std::same_as<R>;
+    { t(std::false_type{}) } -> std::same_as<R>;
+};
+
+template<typename R, BooleanInvocable<R> F>
+constexpr R dispatch_bool(bool value, F&& func)
+{
+    if (value)
+    {
+        return std::forward<F>(func)(std::true_type{});
+    }
+    else
+    {
+        return std::forward<F>(func)(std::false_type{});
+    }
+}
+
 } // namespace hrz

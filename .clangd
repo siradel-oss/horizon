@@ -3,6 +3,8 @@
 # their development environment, but it has nothing to do with
 # coding standards or CI.
 # If you want to add or remove a diagnostic, please discuss it first.
+Completion:
+  HeaderInsertion: Never
 CompileFlags:
     Add:
         - "-Wall"

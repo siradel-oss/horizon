@@ -29,9 +29,9 @@ public:
     struct Primitive
     {
         my::VertexInputStream uv_stream;
-        my::VertexInputStream compressed_uv_stream;
 
         VertexCompressionParamsUniformData uv_compression;
+        lm::mat3 texture_transform = lm::mat3::identity();
 
         std::optional<int> texture_to_load;
         bool is_data_texture = false;
@@ -138,11 +138,9 @@ public:
 
     const Palette& get_palette() { return _palette; }
 
-    std::array<my::VertexInputStream, 2> get_streams(const Primitive&, int material_index);
+    my::VertexInputStream get_stream(const Primitive&, int material_index);
 
-    static std::array<my::VertexInputStream, 2> get_default_streams(
-        const SharedResources* sr,
-        int material_index);
+    static my::VertexInputStream get_default_stream(const SharedResources* sr, int material_index);
 
     void work(ModelPrototype*);
     RenderRequest work_gpu(ModelPrototype*, SharedResources*, Render*);

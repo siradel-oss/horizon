@@ -5,6 +5,7 @@
 
 #include "hrz/core/model/cvt_utils.h"
 #include "hrz/core/model/prototype.h"
+#include "hrz/core/model/ubo_defs.h"
 
 template<typename T, typename Index>
 static constexpr const T* _get_ptr(const std::vector<T>& v, Index id)
@@ -46,34 +47,20 @@ void ModelMaterial::destroy(ModelPrototype* proto)
     proto->release_textures(_used_textures);
 }
 
-std::array<my::VertexInputStream, 2> ModelMaterial::get_streams(
-    const Primitive& prim,
-    int material_index)
+my::VertexInputStream ModelMaterial::get_stream(const Primitive& prim, int material_index)
 {
-    std::array<my::VertexInputStream, 2> streams;
-
-    streams[0] = prim.uv_stream;
-    streams[0].index = Uv0StreamIndex + material_index * UvStreamOffset;
-
-    streams[1] = prim.compressed_uv_stream;
-    streams[1].index = Uv0StreamIndex + CompressedStreamOffset + material_index * UvStreamOffset;
-
-    return streams;
+    my::VertexInputStream stream = prim.uv_stream;
+    stream.index = Uv0StreamIndex + material_index * UvStreamOffset;
+    return stream;
 }
 
-std::array<my::VertexInputStream, 2> ModelMaterial::get_default_streams(
+my::VertexInputStream ModelMaterial::get_default_stream(
     const SharedResources* sr,
     int material_index)
 {
-    std::array<my::VertexInputStream, 2> streams;
-
-    streams[0] = sr->fallback_uv_vertex_stream;
-    streams[0].index = Uv0StreamIndex + material_index * UvStreamOffset;
-
-    streams[1] = sr->fallback_compressed_uv_vertex_stream;
-    streams[1].index = Uv0StreamIndex + CompressedStreamOffset + material_index * UvStreamOffset;
-
-    return streams;
+    my::VertexInputStream stream = sr->fallback_uv_vertex_stream;
+    stream.index = Uv0StreamIndex + material_index * UvStreamOffset;
+    return stream;
 }
 
 const ModelDescriptor::Attribute* ModelMaterial::get_uv_attribute(
@@ -146,18 +133,13 @@ void ModelMaterial::initialize(ModelPrototype* proto)
                     material_prim.double_sided = material->double_sided;
                     material_prim.unlit = material->unlit;
 
-                    if (std::holds_alternative<ModelDescriptor::DiffuseMaterial>(
-                            material->material))
+                    const auto attach_texture =
+                        [this, &desc, &material_prim,
+                         &proto](const ModelDescriptor::TexturedMaterial& mat, bool is_data_texture)
                     {
-                        const auto& diffuse_mat =
-                            std::get<ModelDescriptor::DiffuseMaterial>(material->material);
-
-                        material_prim.color = diffuse_mat.color_factor;
-
-                        if (diffuse_mat.color_texture.has_value())
+                        if (mat.texture.has_value())
                         {
-                            const auto& texture_id = diffuse_mat.color_texture.value();
-                            const auto* texture = _get_ptr(desc.textures, texture_id);
+                            const auto* texture = _get_ptr(desc.textures, mat.texture.value());
                             if (texture && texture->source.has_value())
                             {
                                 if (texture->sampler.has_value())
@@ -165,36 +147,31 @@ void ModelMaterial::initialize(ModelPrototype* proto)
                                     material_prim.sampler_to_load = texture->sampler.value();
                                 }
 
-                                TextureWithCfg texture_cfg{texture_id, false, _cfg};
+                                const TextureWithCfg texture_cfg{
+                                    mat.texture.value(), is_data_texture, _cfg
+                                };
                                 proto->start_loading_texture(texture_cfg, &_used_textures);
-                                material_prim.texture_to_load = texture_id;
-                                material_prim.is_data_texture = false;
+                                material_prim.texture_to_load = mat.texture.value();
+                                material_prim.is_data_texture = is_data_texture;
+                                material_prim.texture_transform = mat.transform;
                             }
                         }
+                    };
+
+                    if (std::holds_alternative<ModelDescriptor::DiffuseMaterial>(
+                            material->material))
+                    {
+                        const auto& diffuse_mat =
+                            std::get<ModelDescriptor::DiffuseMaterial>(material->material);
+                        material_prim.color = diffuse_mat.color_factor;
+                        attach_texture(diffuse_mat, false);
                     }
                     else if (
                         std::holds_alternative<ModelDescriptor::DataMaterial>(material->material))
                     {
                         const auto& data_mat =
                             std::get<ModelDescriptor::DataMaterial>(material->material);
-
-                        if (data_mat.data_texture.has_value())
-                        {
-                            const auto& texture_id = data_mat.data_texture.value();
-                            const auto* texture = _get_ptr(desc.textures, texture_id);
-                            if (texture && texture->source.has_value())
-                            {
-                                if (texture->sampler.has_value())
-                                {
-                                    material_prim.sampler_to_load = texture->sampler.value();
-                                }
-
-                                TextureWithCfg texture_cfg{texture_id, true, _cfg};
-                                proto->start_loading_texture(texture_cfg, &_used_textures);
-                                material_prim.texture_to_load = texture_id;
-                                material_prim.is_data_texture = true;
-                            }
-                        }
+                        attach_texture(data_mat, true);
                     }
                 }
             }
@@ -216,8 +193,8 @@ ModelMaterial::LoadStatus ModelMaterial::build_primitive_uv(
     const GpuDracoMeshResource* draco_mesh = nullptr;
     if (desc_primitive.draco_buffer_view.has_value())
     {
-        int draco_id = desc_primitive.draco_buffer_view.value();
-        auto draco_buffer_status_view = proto->resources.draco_meshes.get_status(draco_id);
+        const int draco_id = desc_primitive.draco_buffer_view.value();
+        const auto draco_buffer_status_view = proto->resources.draco_meshes.get_status(draco_id);
         if (draco_buffer_status_view == ResourceStatus::Ready)
         {
             draco_mesh = proto->get_draco_mesh(draco_id);
@@ -240,18 +217,12 @@ ModelMaterial::LoadStatus ModelMaterial::build_primitive_uv(
 
         if (accessor && attr->draco_attribute.has_value() && draco_mesh)
         {
-            auto it = draco_mesh->attrib_id_to_index.find(attr->draco_attribute.value());
+            const auto it = draco_mesh->attrib_id_to_index.find(attr->draco_attribute.value());
             if (it != draco_mesh->attrib_id_to_index.end())
             {
                 const auto& draco_attr = draco_mesh->mesh.attributes.at((size_t)it->second);
 
-                my::VertexFormat format =
-                    _convert_vertex_format(draco_attr.data_type, draco_attr.component_count);
-
-                if (draco_attr.normalized)
-                {
-                    format = my::to_normalized(format);
-                }
+                const my::VertexFormat format = _convert_vertex_format(draco_attr);
 
                 my::VertexInputStream stream;
                 stream.index = Uv0StreamIndex;
@@ -261,45 +232,35 @@ ModelMaterial::LoadStatus ModelMaterial::build_primitive_uv(
                 stream.stride = draco_attr.stride;
                 stream.rate = my::VertexRate::PerVertex;
 
+                primitive.uv_stream = stream;
                 primitive.uv_compression = _to_compression_uniform_data(draco_attr);
-
-                if (primitive.uv_compression.type == DracoCompressionType::None)
-                {
-                    primitive.uv_stream = stream;
-                    primitive.compressed_uv_stream = sr->fallback_compressed_uv_vertex_stream;
-                }
-                else
-                {
-                    primitive.uv_stream = sr->fallback_uv_vertex_stream;
-
-                    stream.index += CompressedStreamOffset;
-                    primitive.compressed_uv_stream = stream;
-                }
 
                 streams_added = true;
             }
         }
         else if (accessor && accessor->buffer_view.has_value())
         {
-            int buffer_view = accessor->buffer_view.value();
+            const int buffer_view = accessor->buffer_view.value();
             const auto* buffer_view_res = proto->resources.vertex_buffers.get(buffer_view);
 
             if (buffer_view_res)
             {
-                auto buffer_view_status = proto->resources.vertex_buffers.get_status(buffer_view);
+                const auto buffer_view_status =
+                    proto->resources.vertex_buffers.get_status(buffer_view);
                 if (buffer_view_status == ResourceStatus::Ready)
                 {
                     my::VertexInputStream stream;
                     stream.index = Uv0StreamIndex;
                     stream.buffer = buffer_view_res->render_handle;
-                    stream.format = accessor->type;
+                    // If the accessor is an integer (not normalized), it's quantized
+                    // and we need to scale it.
+                    stream.format = my::to_scaled(accessor->type);
                     stream.offset = accessor->byte_offset;
                     stream.stride = buffer_view_res->stride;
                     stream.rate = my::VertexRate::PerVertex;
 
                     primitive.uv_stream = stream;
-                    primitive.compressed_uv_stream = sr->fallback_compressed_uv_vertex_stream;
-                    primitive.uv_compression.type = DracoCompressionType::None;
+                    primitive.uv_compression = VertexCompressionParamsUniformData::none();
 
                     streams_added = true;
                 }
@@ -319,8 +280,7 @@ ModelMaterial::LoadStatus ModelMaterial::build_primitive_uv(
     {
         // Default, when everything else has failed.
         primitive.uv_stream = sr->fallback_uv_vertex_stream;
-        primitive.compressed_uv_stream = sr->fallback_compressed_uv_vertex_stream;
-        primitive.uv_compression.type = DracoCompressionType::None;
+        primitive.uv_compression = VertexCompressionParamsUniformData::none();
     }
 
     return has_resource_errors ? LoadStatus::LoadedWithErrors : LoadStatus::Loaded;

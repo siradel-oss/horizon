@@ -22,9 +22,6 @@ class InstanceGroup
 
     using InstancePositionTextureResource =
         InstanceDataTexture<my::TextureFormat::RGB32F, lm::vec3>;
-    using InstanceCompressedPositionTextureResource =
-        InstanceDataTexture<my::TextureFormat::RGB16UI, lm::usvec3>;
-    using InstanceNormalTextureResource = InstanceDataTexture<my::TextureFormat::RGB32F, lm::vec3>;
     using InstanceCompressedNormalTextureResource =
         InstanceDataTexture<my::TextureFormat::RGBA16UI, lm::usvec4>;
     using InstanceScaleTextureResource = InstanceDataTexture<my::TextureFormat::RGB32F, lm::vec3>;
@@ -42,8 +39,6 @@ class InstanceGroup
     my::ResourceHandle _ubo = my::ResourceHandle::null();
 
     InstancePositionTextureResource _positions_texture;
-    InstanceCompressedPositionTextureResource _compressed_positions_texture;
-    InstanceNormalTextureResource _normals_texture;
     InstanceCompressedNormalTextureResource _compressed_normals_texture;
     InstanceScaleTextureResource _scales_texture;
     InstanceColorTextureResource _colors_texture;

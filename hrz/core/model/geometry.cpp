@@ -6,6 +6,8 @@
 #include "hrz/core/model/cvt_utils.h"
 #include "hrz/core/model/prototype.h"
 
+#include <mycelium/properties.h>
+
 namespace
 {
 
@@ -154,11 +156,9 @@ void ModelGeometry::work(ModelPrototype* proto)
 
 void ModelGeometry::callback_additional_streams(
     SharedResources*,
-    const std::function<void(const AdditionalVertexInputStream&)>& callback)
+    const hrz::function_ref<void(const AdditionalVertexInputStream&)>&)
 {
 }
-
-void ModelGeometry::on_add_stream(size_t primitive_index, const my::VertexInputStream& stream) {}
 
 bool ModelGeometry::build_primitive(
     ModelPrototype* proto,
@@ -185,34 +185,28 @@ bool ModelGeometry::build_primitive(
 
     auto add_stream =
         [this, &prim](
-            const my::VertexInputStream& actual, const my::VertexInputStream* unused,
-            std::optional<std::function<void(const my::VertexInputStream&)>> on_success =
-                std::nullopt)
+            const my::VertexInputStream& actual,
+            std::optional<hrz::function_ref<my::VertexInputStream(const my::VertexInputStream&)>>
+                on_before_add_stream = std::nullopt)
     {
-        _streams.push_back(actual);
-        prim.stream_count += 1;
-
-        if (on_success.has_value()) (on_success.value())(actual);
-
-        if (unused)
+        auto stream = actual;
+        if (on_before_add_stream.has_value())
         {
-            _streams.push_back(*unused);
-            prim.stream_count += 1;
+            stream = (on_before_add_stream.value())(stream);
         }
+        _streams.push_back(stream);
+        prim.stream_count += 1;
     };
 
     auto find_and_add_stream =
         [proto, draco_mesh, &bbox, &vertex_count, &add_stream](
-            int index, const std::optional<ModelDescriptor::Attribute>& attr_opt,
+            int index, bool quantized_if_integer,
+            const std::optional<ModelDescriptor::Attribute>& attr_opt,
             const my::VertexInputStream& fallback,
-            // There's no std::optional<const ref>...
-            const my::VertexInputStream* compressed_fallback,
             VertexCompressionParamsUniformData* compression_ubo_data,
-            const std::optional<std::function<void(const my::VertexInputStream&)>>& on_success =
-                std::nullopt)
+            const std::optional<hrz::function_ref<my::VertexInputStream(
+                const my::VertexInputStream&)>>& on_before_add_stream = std::nullopt)
     {
-        assert((compressed_fallback != nullptr) == (compression_ubo_data != nullptr));
-
         if (attr_opt.has_value())
         {
             const auto& attr = attr_opt.value();
@@ -220,18 +214,12 @@ bool ModelGeometry::build_primitive(
 
             if (accessor && attr.draco_attribute.has_value() && draco_mesh)
             {
-                auto it = draco_mesh->attrib_id_to_index.find(attr.draco_attribute.value());
+                const auto it = draco_mesh->attrib_id_to_index.find(attr.draco_attribute.value());
                 if (it != draco_mesh->attrib_id_to_index.end())
                 {
                     const auto& draco_attr = draco_mesh->mesh.attributes.at((size_t)it->second);
 
-                    my::VertexFormat format =
-                        _convert_vertex_format(draco_attr.data_type, draco_attr.component_count);
-
-                    if (draco_attr.normalized)
-                    {
-                        format = my::to_normalized(format);
-                    }
+                    const my::VertexFormat format = _convert_vertex_format(draco_attr);
 
                     my::VertexInputStream stream;
                     stream.index = index;
@@ -241,28 +229,20 @@ bool ModelGeometry::build_primitive(
                     stream.stride = draco_attr.stride;
                     stream.rate = my::VertexRate::PerVertex;
 
-                    const DracoCompressionType compression_type =
+                    const VertexCompressionType compression_type =
                         _convert_compression_type(draco_attr.compression);
 
                     if (compression_ubo_data)
                     {
                         *compression_ubo_data = _to_compression_uniform_data(draco_attr);
                     }
-                    else if (compression_type != DracoCompressionType::None)
+                    else if (compression_type != VertexCompressionType::None)
                     {
                         HRZ_LOG_WARNING("Non standard attributes cannot be Draco-compressed");
                         return false;
                     }
 
-                    if (compression_type == DracoCompressionType::None)
-                    {
-                        add_stream(stream, compressed_fallback, on_success);
-                    }
-                    else
-                    {
-                        stream.index += CompressedStreamOffset;
-                        add_stream(stream, &fallback, on_success);
-                    }
+                    add_stream(stream, on_before_add_stream);
 
                     if (index == PositionStreamIndex)
                     {
@@ -285,38 +265,32 @@ bool ModelGeometry::build_primitive(
                     my::VertexInputStream stream;
                     stream.index = index;
                     stream.buffer = buffer_view_res->render_handle;
-                    stream.format = accessor->type;
+                    stream.format =
+                        quantized_if_integer ? my::to_scaled(accessor->type) : accessor->type;
                     stream.offset = accessor->byte_offset;
                     stream.stride = buffer_view_res->stride;
                     stream.rate = my::VertexRate::PerVertex;
 
-                    add_stream(stream, compressed_fallback, on_success);
+                    add_stream(stream, on_before_add_stream);
                     if (compression_ubo_data)
                     {
-                        compression_ubo_data->type = DracoCompressionType::None;
+                        *compression_ubo_data = VertexCompressionParamsUniformData::none();
                     }
 
                     if (index == PositionStreamIndex)
                     {
                         vertex_count = (uint32_t)accessor->count;
 
-                        if (accessor->type == my::VertexFormat::Float32_2
-                            || accessor->type == my::VertexFormat::Float32_3)
-                        {
-                            // The spec says: "POSITION accessor must have min and max
-                            // properties defined."
-                            bbox = lm::dbbox3(accessor->min.xyz, accessor->max.xyz);
-                        }
-                        else
-                        {
-                            HRZ_LOG_WARNING(
-                                "Position vertex format must be Float32_2 or Float32_3");
+                        // For normalized formats, the GPU sees values in normalized
+                        // ranges, but the accessor min/max values contain raw values.
+                        const auto normalization_factor =
+                            1.0 / my::normalization_divisor(accessor->type);
 
-                            const double double_max = std::numeric_limits<double>::max();
-                            bbox = lm::dbbox3(
-                                {double_max, double_max, double_max},
-                                {-double_max, -double_max, -double_max});
-                        }
+                        // The spec says: "POSITION accessor must have min and max
+                        // properties defined."
+                        bbox = lm::dbbox3(
+                            accessor->min.xyz * normalization_factor,
+                            accessor->max.xyz * normalization_factor);
                     }
 
                     return true;
@@ -325,10 +299,10 @@ bool ModelGeometry::build_primitive(
         }
 
         // Default, when everything else has failed.
-        add_stream(fallback, compressed_fallback, on_success);
+        add_stream(fallback, on_before_add_stream);
         if (compression_ubo_data)
         {
-            compression_ubo_data->type = DracoCompressionType::None;
+            *compression_ubo_data = VertexCompressionParamsUniformData::none();
         }
 
         return true;
@@ -337,15 +311,15 @@ bool ModelGeometry::build_primitive(
     bool streams_found = true;
 
     streams_found &= find_and_add_stream(
-        PositionStreamIndex, desc_prim.position, sr->fallback_position_vertex_stream,
-        &sr->fallback_compressed_position_vertex_stream, &prim.position_compression);
+        PositionStreamIndex, true, desc_prim.position, sr->fallback_position_vertex_stream,
+        &prim.position_compression);
 
     streams_found &= find_and_add_stream(
-        NormalStreamIndex, desc_prim.normal, sr->fallback_normal_vertex_stream,
-        &sr->fallback_compressed_normal_vertex_stream, &prim.normal_compression);
+        NormalStreamIndex, true, desc_prim.normal, sr->fallback_normal_vertex_stream,
+        &prim.normal_compression);
 
     streams_found &= find_and_add_stream(
-        ColorStreamIndex, desc_prim.color, sr->fallback_color_vertex_stream, nullptr, nullptr);
+        ColorStreamIndex, false, desc_prim.color, sr->fallback_color_vertex_stream, nullptr);
 
     callback_additional_streams(
         sr,
@@ -354,16 +328,16 @@ bool ModelGeometry::build_primitive(
         {
             std::optional<ModelDescriptor::Attribute> attr_opt;
 
-            auto it = desc_prim.extra_attributes.find(stream.name);
+            const auto it = desc_prim.extra_attributes.find(stream.name);
             if (it != desc_prim.extra_attributes.end())
             {
                 attr_opt = it->second;
             }
 
             streams_found &= find_and_add_stream(
-                stream.index, attr_opt, stream.fallback_stream, nullptr, nullptr,
+                stream.index, false, attr_opt, stream.fallback_stream, nullptr,
                 [this, primitive_index](const my::VertexInputStream& stream)
-                { this->on_add_stream(primitive_index, stream); });
+                { return this->on_before_add_stream(primitive_index, stream); });
         });
 
     if (!streams_found)
@@ -570,31 +544,27 @@ void BatchedModelGeometry::initialize(
 
 void BatchedModelGeometry::callback_additional_streams(
     SharedResources* sr,
-    const std::function<void(const AdditionalVertexInputStream&)>& callback)
+    const hrz::function_ref<void(const AdditionalVertexInputStream&)>& callback)
 {
     callback({"_BATCHID", B3dm_BatchIdStreamIndex, sr->fallback_batch_id_vertex_stream});
 }
 
-void BatchedModelGeometry::on_add_stream(
-    size_t primitive_index,
+my::VertexInputStream BatchedModelGeometry::on_before_add_stream(
+    size_t /* primitive_index */,
     const my::VertexInputStream& stream)
 {
-    bool has_float_batch_ids = false;
-
     if (stream.index == B3dm_BatchIdStreamIndex)
     {
-        if (stream.format == my::VertexFormat::Float16
-            || stream.format == my::VertexFormat::Float32)
-        {
-            has_float_batch_ids = true;
-        }
+        // B3DM shaders always use float attributes for batch IDs.
+        // So we need to scale integer attributes.
+        my::VertexInputStream modified_stream = stream;
+        modified_stream.format = my::to_scaled(stream.format);
+        return modified_stream;
     }
-
-    if (_primitive_has_float_batch_ids.size() <= primitive_index)
+    else
     {
-        _primitive_has_float_batch_ids.resize(primitive_index + 1);
+        return stream;
     }
-    _primitive_has_float_batch_ids[primitive_index] = has_float_batch_ids;
 }
 
 void BatchedModelGeometry::build(ModelPrototype* proto, SharedResources* sr, Render* render)

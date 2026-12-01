@@ -23,8 +23,8 @@ void output_position(vec4 position_world_cc, vec4 position_view)
 
 void output_uv_and_color()
 {
-    v_uv_0 = fetch_uv(i_uv_0, i_compressed_uv_0, hrz_prim_draw.materials[0].uv_compression);
-    v_uv_1 = fetch_uv(i_uv_1, i_compressed_uv_1, hrz_prim_draw.materials[1].uv_compression);
+    v_uv_0 = fetch_uv(i_uv_0, hrz_prim_draw.materials[0].texture_transform);
+    v_uv_1 = fetch_uv(i_uv_1, hrz_prim_draw.materials[1].texture_transform);
     v_geometry_color = fetch_color();
 }
 

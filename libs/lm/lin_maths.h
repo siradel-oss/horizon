@@ -42,6 +42,12 @@ constexpr T sign(T v)
     return (T(0) < v) - (v < T(0));
 }
 
+template<Signed T>
+constexpr T sign_not_zero(T v)
+{
+    return (v >= T(0)) ? T(1) : T(-1);
+}
+
 template<std::floating_point T>
 constexpr T fract(T v)
 {
@@ -653,6 +659,14 @@ struct SignOp
 };
 
 template<typename T>
+struct SignNotZeroOp
+{
+    using ResultType = T;
+
+    constexpr ResultType operator ()(T x) const { return lm::sign_not_zero(x); }
+};
+
+template<typename T>
 struct FractOp
 {
     using ResultType = T;
@@ -951,6 +965,7 @@ constexpr Matrix<T, N>& operator /=(Matrix<T, N>& a, T b)
 IMPL_VEC_UNARY_OP(NegOp, operator -)
 IMPL_VEC_UNARY_OP(NotOp, operator !)
 IMPL_VEC_UNARY_OP(SignOp, sign)
+IMPL_VEC_UNARY_OP(SignNotZeroOp, sign_not_zero)
 IMPL_VEC_UNARY_OP(AbsOp, abs)
 IMPL_VEC_UNARY_OP(CeilOp, ceil)
 IMPL_VEC_UNARY_OP(FloorOp, floor)
@@ -1315,11 +1330,23 @@ Matrix<T, 4> rotation(const Vector<T, 3>& a, T angle)
 }
 
 template<typename T>
+constexpr Matrix<T, 3> translation(const Vector<T, 2>& p)
+{
+    return Matrix<T, 3>(Vector<T, 3>(1, 0, 0), Vector<T, 3>(0, 1, 0), Vector<T, 3>(p.x, p.y, 1));
+}
+
+template<typename T>
 constexpr Matrix<T, 4> translation(const Vector<T, 3>& p)
 {
     return Matrix<T, 4>(
         Vector<T, 4>(1, 0, 0, 0), Vector<T, 4>(0, 1, 0, 0), Vector<T, 4>(0, 0, 1, 0),
         Vector<T, 4>(p.x, p.y, p.z, 1));
+}
+
+template<typename T>
+constexpr Matrix<T, 3> scaling(const Vector<T, 2>& s)
+{
+    return Matrix<T, 3>(Vector<T, 3>(s.x, 0, 0), Vector<T, 3>(0, s.y, 0), Vector<T, 3>(0, 0, 1));
 }
 
 template<typename T>

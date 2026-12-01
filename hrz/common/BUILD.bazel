@@ -156,6 +156,7 @@ cc_test(
         "tests/crs_utils.cpp",
         "tests/epos.cpp",
         "tests/geo_maths.cpp",
+        "tests/octahedral.cpp",
         "tests/palette.cpp",
         "tests/polygon_winding.cpp",
         "tests/quickhull.cpp",

@@ -11,13 +11,13 @@
 
 #define COMPRESSION_NONE 0u
 #define COMPRESSION_QUANTIZED 1u
-#define COMPRESSION_OCT_ENCODED 2u
+#define COMPRESSION_OCTAHEDRAL 2u
 
 struct VertexCompressionParams
 {
-    vec3 quantization_mins;
+    vec3 offset;
     uint type;
-    vec3 quantization_scale;
+    vec3 scale;
 };
 
 struct MeshGeometry
@@ -56,7 +56,7 @@ struct PrimitiveDrawMaterial
     uint alpha_mode;
     float alpha_cutoff;
     bool use_data_texture;
-    VertexCompressionParams uv_compression;
+    mat3 texture_transform;
 };
 
 layout(std140) uniform PrimitiveDraw
@@ -81,8 +81,6 @@ layout(std140) uniform MeshInstanceGroup
     vec4 origin_high;
     uvec3 feature_reference;
     uint object_id_offset;
-    VertexCompressionParams position_compression;
-    VertexCompressionParams normal_compression;
     uvec2 object_reference;
 } hrz_instance_group;
 

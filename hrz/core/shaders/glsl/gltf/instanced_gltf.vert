@@ -20,8 +20,6 @@
 #include "gltf/common.vert.glsl"
 
 uniform highp sampler2D u_instance_position;
-uniform highp usampler2D u_instance_compressed_position;
-uniform highp sampler2D u_instance_normal;
 uniform highp usampler2D u_instance_compressed_normal;
 uniform highp sampler2D u_instance_scale;
 uniform lowp sampler2D u_instance_color;
@@ -49,38 +47,18 @@ ivec2 get_pixel_coords(int instance)
 vec3 fetch_instance_position()
 {
     ivec2 instance_data_coords = get_pixel_coords(gl_InstanceID);
-
-    if (hrz_instance_group.position_compression.type == COMPRESSION_QUANTIZED)
-    {
-        vec3 p = vec3(texelFetch(u_instance_compressed_position, instance_data_coords, 0).xyz);
-        return p * hrz_instance_group.position_compression.quantization_scale
-            + hrz_instance_group.position_compression.quantization_mins;
-    }
-    else
-    {
-        return texelFetch(u_instance_position, instance_data_coords, 0).xyz;
-    }
+    return texelFetch(u_instance_position, instance_data_coords, 0).xyz;
 }
 
 mat3 fetch_instance_normals()
 {
-    if (hrz_instance_group.normal_compression.type == COMPRESSION_OCT_ENCODED)
-    {
-        vec4 normals = vec4(texelFetch(u_instance_compressed_normal, get_pixel_coords(gl_InstanceID), 0));
-        vec3 right = quantized_octahedral_coords_to_unit_vector(
-            normals.xy, hrz_instance_group.normal_compression.quantization_scale.xy);
-        vec3 up = quantized_octahedral_coords_to_unit_vector(
-            normals.zw, hrz_instance_group.normal_compression.quantization_scale.xy);
-        vec3 forward = normalize(cross(right, up));
-        return mat3(right, up, forward);
-    }
-    else
-    {
-        vec3 right = texelFetch(u_instance_normal, get_pixel_coords(2 * gl_InstanceID + 0), 0).xyz;
-        vec3 up = texelFetch(u_instance_normal, get_pixel_coords(2 * gl_InstanceID + 1), 0).xyz;
-        vec3 forward = normalize(cross(right, up));
-        return mat3(right, up, forward);
-    }
+    vec4 normals = vec4(texelFetch(u_instance_compressed_normal, get_pixel_coords(gl_InstanceID), 0));
+
+    vec3 right = octahedral_decode(normals.xy * 2.0 / 65535.0 - 1.0);
+    vec3 up = octahedral_decode(normals.zw * 2.0 / 65535.0 - 1.0);
+    vec3 forward = normalize(cross(right, up));
+
+    return mat3(right, up, forward);
 }
 
 // Instance textures (like the color and scale) can be of size 1x1 when all the instances share the
@@ -107,7 +85,7 @@ mat4 instance_transform()
 
 mat3 instance_normal_transform(mat4 instance_transform)
 {
-    return compute_normal_matrix(mat3(instance_transform));
+    return compute_normal_matrix(hrz_instance_group.linear_transform * mat3(instance_transform));
 }
 
 void main()

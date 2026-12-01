@@ -3,7 +3,33 @@
 
 #include "conv.h"
 
+#include "mycelium/backend.h"
+
 #include <assert.h>
+
+namespace
+{
+
+using namespace my;
+
+template<typename T>
+struct VertexFormatType
+{
+};
+
+// clang-format off
+template<> struct VertexFormatType<int8_t>    { static constexpr GLenum gl_type = GL_BYTE;           };
+template<> struct VertexFormatType<uint8_t>   { static constexpr GLenum gl_type = GL_UNSIGNED_BYTE;  };
+template<> struct VertexFormatType<int16_t>   { static constexpr GLenum gl_type = GL_SHORT;          };
+template<> struct VertexFormatType<uint16_t>  { static constexpr GLenum gl_type = GL_UNSIGNED_SHORT; };
+template<> struct VertexFormatType<int32_t>   { static constexpr GLenum gl_type = GL_INT;            };
+template<> struct VertexFormatType<uint32_t>  { static constexpr GLenum gl_type = GL_UNSIGNED_INT;   };
+template<> struct VertexFormatType<float16_t> { static constexpr GLenum gl_type = GL_HALF_FLOAT;     };
+template<> struct VertexFormatType<float>     { static constexpr GLenum gl_type = GL_FLOAT;          };
+
+// clang-format on
+
+} // anonymous namespace
 
 namespace my
 {
@@ -29,273 +55,35 @@ GLenum to_gl(PrimitiveType p)
 
 GLint format_components(VertexFormat format)
 {
-    switch (format)
+#define VERTEX_FORMAT_INFO(name, backing_type, components, ...) components,
+    static constexpr GLint mapping[] = {MY_LIST_VERTEX_FORMAT_INFO};
+#undef VERTEX_FORMAT_INFO
+
+    if (static_cast<size_t>(format) < std::extent_v<decltype(mapping)>)
     {
-        case VertexFormat::Int8:
-        case VertexFormat::Int8Norm:
-        case VertexFormat::UInt8:
-        case VertexFormat::UInt8Norm:
-        case VertexFormat::Int16:
-        case VertexFormat::Int16Norm:
-        case VertexFormat::UInt16:
-        case VertexFormat::UInt16Norm:
-        case VertexFormat::Int32:
-        case VertexFormat::Int32Norm:
-        case VertexFormat::UInt32:
-        case VertexFormat::UInt32Norm:
-        case VertexFormat::Float16:
-        case VertexFormat::Float32: return 1;
-        case VertexFormat::Int8_2:
-        case VertexFormat::Int8Norm_2:
-        case VertexFormat::UInt8_2:
-        case VertexFormat::UInt8Norm_2:
-        case VertexFormat::Int16_2:
-        case VertexFormat::Int16Norm_2:
-        case VertexFormat::UInt16_2:
-        case VertexFormat::UInt16Norm_2:
-        case VertexFormat::Int32_2:
-        case VertexFormat::Int32Norm_2:
-        case VertexFormat::UInt32_2:
-        case VertexFormat::UInt32Norm_2:
-        case VertexFormat::Float16_2:
-        case VertexFormat::Float32_2: return 2;
-        case VertexFormat::Int8_3:
-        case VertexFormat::Int8Norm_3:
-        case VertexFormat::UInt8_3:
-        case VertexFormat::UInt8Norm_3:
-        case VertexFormat::Int16_3:
-        case VertexFormat::Int16Norm_3:
-        case VertexFormat::UInt16_3:
-        case VertexFormat::UInt16Norm_3:
-        case VertexFormat::Int32_3:
-        case VertexFormat::Int32Norm_3:
-        case VertexFormat::UInt32_3:
-        case VertexFormat::UInt32Norm_3:
-        case VertexFormat::Float16_3:
-        case VertexFormat::Float32_3: return 3;
-        case VertexFormat::Int8_4:
-        case VertexFormat::Int8Norm_4:
-        case VertexFormat::UInt8_4:
-        case VertexFormat::UInt8Norm_4:
-        case VertexFormat::Int16_4:
-        case VertexFormat::Int16Norm_4:
-        case VertexFormat::UInt16_4:
-        case VertexFormat::UInt16Norm_4:
-        case VertexFormat::Int32_4:
-        case VertexFormat::Int32Norm_4:
-        case VertexFormat::UInt32_4:
-        case VertexFormat::UInt32Norm_4:
-        case VertexFormat::Float16_4:
-        case VertexFormat::Float32_4: return 4;
-        default:
-        {
-            assert(!"Unknown vertex format");
-            return 0;
-        }
+        return mapping[static_cast<size_t>(format)];
+    }
+    else
+    {
+        assert(false && "Unknown vertex format");
+        return 0;
     }
 }
 
 GLenum format_type(VertexFormat format)
 {
-    switch (format)
-    {
-        case VertexFormat::Int8:
-        case VertexFormat::Int8Norm:
-        case VertexFormat::Int8_2:
-        case VertexFormat::Int8Norm_2:
-        case VertexFormat::Int8_3:
-        case VertexFormat::Int8Norm_3:
-        case VertexFormat::Int8_4:
-        case VertexFormat::Int8Norm_4: return GL_BYTE;
-        case VertexFormat::UInt8:
-        case VertexFormat::UInt8Norm:
-        case VertexFormat::UInt8_2:
-        case VertexFormat::UInt8Norm_2:
-        case VertexFormat::UInt8_3:
-        case VertexFormat::UInt8Norm_3:
-        case VertexFormat::UInt8_4:
-        case VertexFormat::UInt8Norm_4: return GL_UNSIGNED_BYTE;
-        case VertexFormat::Int16:
-        case VertexFormat::Int16Norm:
-        case VertexFormat::Int16_2:
-        case VertexFormat::Int16Norm_2:
-        case VertexFormat::Int16_3:
-        case VertexFormat::Int16Norm_3:
-        case VertexFormat::Int16_4:
-        case VertexFormat::Int16Norm_4: return GL_SHORT;
-        case VertexFormat::UInt16:
-        case VertexFormat::UInt16Norm:
-        case VertexFormat::UInt16_2:
-        case VertexFormat::UInt16Norm_2:
-        case VertexFormat::UInt16_3:
-        case VertexFormat::UInt16Norm_3:
-        case VertexFormat::UInt16_4:
-        case VertexFormat::UInt16Norm_4: return GL_UNSIGNED_SHORT;
-        case VertexFormat::Int32:
-        case VertexFormat::Int32Norm:
-        case VertexFormat::Int32_2:
-        case VertexFormat::Int32Norm_2:
-        case VertexFormat::Int32_3:
-        case VertexFormat::Int32Norm_3:
-        case VertexFormat::Int32_4:
-        case VertexFormat::Int32Norm_4: return GL_INT;
-        case VertexFormat::UInt32:
-        case VertexFormat::UInt32Norm:
-        case VertexFormat::UInt32_2:
-        case VertexFormat::UInt32Norm_2:
-        case VertexFormat::UInt32_3:
-        case VertexFormat::UInt32Norm_3:
-        case VertexFormat::UInt32_4:
-        case VertexFormat::UInt32Norm_4: return GL_UNSIGNED_INT;
-        case VertexFormat::Float16:
-        case VertexFormat::Float16_2:
-        case VertexFormat::Float16_3:
-        case VertexFormat::Float16_4: return GL_HALF_FLOAT;
-        case VertexFormat::Float32:
-        case VertexFormat::Float32_2:
-        case VertexFormat::Float32_3:
-        case VertexFormat::Float32_4: return GL_FLOAT;
-        default:
-        {
-            assert(!"Unknown vertex format");
-            return 0;
-        }
-    }
-}
+#define VERTEX_FORMAT_INFO(name, backing_type, ...) VertexFormatType<backing_type>::gl_type,
+    static constexpr GLenum mapping[] = {MY_LIST_VERTEX_FORMAT_INFO};
+#undef VERTEX_FORMAT_INFO
 
-bool format_normalized(VertexFormat format)
-{
-    switch (format)
+    if (static_cast<size_t>(format) < std::extent_v<decltype(mapping)>)
     {
-        case VertexFormat::Int8:
-        case VertexFormat::UInt8:
-        case VertexFormat::Int16:
-        case VertexFormat::UInt16:
-        case VertexFormat::Int32:
-        case VertexFormat::UInt32:
-        case VertexFormat::Int8_2:
-        case VertexFormat::UInt8_2:
-        case VertexFormat::Int16_2:
-        case VertexFormat::UInt16_2:
-        case VertexFormat::Int32_2:
-        case VertexFormat::UInt32_2:
-        case VertexFormat::Int8_3:
-        case VertexFormat::UInt8_3:
-        case VertexFormat::Int16_3:
-        case VertexFormat::UInt16_3:
-        case VertexFormat::Int32_3:
-        case VertexFormat::UInt32_3:
-        case VertexFormat::Int8_4:
-        case VertexFormat::UInt8_4:
-        case VertexFormat::Int16_4:
-        case VertexFormat::UInt16_4:
-        case VertexFormat::Int32_4:
-        case VertexFormat::UInt32_4: return false;
-        case VertexFormat::Int8Norm:
-        case VertexFormat::UInt8Norm:
-        case VertexFormat::Int16Norm:
-        case VertexFormat::UInt16Norm:
-        case VertexFormat::Int32Norm:
-        case VertexFormat::UInt32Norm:
-        case VertexFormat::Int8Norm_2:
-        case VertexFormat::UInt8Norm_2:
-        case VertexFormat::Int16Norm_2:
-        case VertexFormat::UInt16Norm_2:
-        case VertexFormat::Int32Norm_2:
-        case VertexFormat::UInt32Norm_2:
-        case VertexFormat::Int8Norm_3:
-        case VertexFormat::UInt8Norm_3:
-        case VertexFormat::Int16Norm_3:
-        case VertexFormat::UInt16Norm_3:
-        case VertexFormat::Int32Norm_3:
-        case VertexFormat::UInt32Norm_3:
-        case VertexFormat::Int8Norm_4:
-        case VertexFormat::UInt8Norm_4:
-        case VertexFormat::Int16Norm_4:
-        case VertexFormat::UInt16Norm_4:
-        case VertexFormat::Int32Norm_4:
-        case VertexFormat::UInt32Norm_4: return true;
-        case VertexFormat::Float16:
-        case VertexFormat::Float32:
-        case VertexFormat::Float16_2:
-        case VertexFormat::Float32_2:
-        case VertexFormat::Float16_3:
-        case VertexFormat::Float32_3:
-        case VertexFormat::Float16_4:
-        case VertexFormat::Float32_4: return false;
-        default:
-        {
-            assert(!"Unknown vertex format");
-            return false;
-        }
+        return mapping[static_cast<size_t>(format)];
     }
-}
-
-bool format_integer(VertexFormat format)
-{
-    switch (format)
+    else
     {
-        case VertexFormat::Int8:
-        case VertexFormat::UInt8:
-        case VertexFormat::Int16:
-        case VertexFormat::UInt16:
-        case VertexFormat::Int32:
-        case VertexFormat::UInt32:
-        case VertexFormat::Int8_2:
-        case VertexFormat::UInt8_2:
-        case VertexFormat::Int16_2:
-        case VertexFormat::UInt16_2:
-        case VertexFormat::Int32_2:
-        case VertexFormat::UInt32_2:
-        case VertexFormat::Int8_3:
-        case VertexFormat::UInt8_3:
-        case VertexFormat::Int16_3:
-        case VertexFormat::UInt16_3:
-        case VertexFormat::Int32_3:
-        case VertexFormat::UInt32_3:
-        case VertexFormat::Int8_4:
-        case VertexFormat::UInt8_4:
-        case VertexFormat::Int16_4:
-        case VertexFormat::UInt16_4:
-        case VertexFormat::Int32_4:
-        case VertexFormat::UInt32_4: return true;
-        case VertexFormat::Int8Norm:
-        case VertexFormat::UInt8Norm:
-        case VertexFormat::Int16Norm:
-        case VertexFormat::UInt16Norm:
-        case VertexFormat::Int32Norm:
-        case VertexFormat::UInt32Norm:
-        case VertexFormat::Int8Norm_2:
-        case VertexFormat::UInt8Norm_2:
-        case VertexFormat::Int16Norm_2:
-        case VertexFormat::UInt16Norm_2:
-        case VertexFormat::Int32Norm_2:
-        case VertexFormat::UInt32Norm_2:
-        case VertexFormat::Int8Norm_3:
-        case VertexFormat::UInt8Norm_3:
-        case VertexFormat::Int16Norm_3:
-        case VertexFormat::UInt16Norm_3:
-        case VertexFormat::Int32Norm_3:
-        case VertexFormat::UInt32Norm_3:
-        case VertexFormat::Int8Norm_4:
-        case VertexFormat::UInt8Norm_4:
-        case VertexFormat::Int16Norm_4:
-        case VertexFormat::UInt16Norm_4:
-        case VertexFormat::Int32Norm_4:
-        case VertexFormat::UInt32Norm_4: return false;
-        case VertexFormat::Float16:
-        case VertexFormat::Float32:
-        case VertexFormat::Float16_2:
-        case VertexFormat::Float32_2:
-        case VertexFormat::Float16_3:
-        case VertexFormat::Float32_3:
-        case VertexFormat::Float16_4:
-        case VertexFormat::Float32_4: return false;
-        default:
-        {
-            assert(!"Unknown vertex format");
-            return false;
-        }
+        assert(!"Unknown vertex format");
+        return 0;
     }
 }
 

@@ -10,212 +10,48 @@
 namespace my
 {
 
-template<typename ApplyFunctor>
-void apply_vertex_format(VertexFormat format, ApplyFunctor&& func)
+template<typename T>
+concept VertexFormatApplyFunctor = requires(T t) {
+    { t.template apply<int8_t, 1, false, true>() } -> std::same_as<void>;
+};
+
+template<VertexFormatApplyFunctor F>
+void apply_vertex_format(VertexFormat format, F&& func)
 {
+#define VERTEX_FORMAT_INFO(name, backing_type, components, is_normalized, is_scaled, ...) \
+    case VertexFormat::name:                                                              \
+        std::forward<F>(func)                                                             \
+            .template apply<backing_type, components, is_normalized, is_scaled>();        \
+        break;
     switch (format)
     {
-        using enum VertexFormat;
-        case Int8: std::forward<ApplyFunctor>(func).template apply<int8_t, 1, false>(); break;
-        case Int8Norm: std::forward<ApplyFunctor>(func).template apply<int8_t, 1, true>(); break;
-        case UInt8: std::forward<ApplyFunctor>(func).template apply<uint8_t, 1, false>(); break;
-        case UInt8Norm: std::forward<ApplyFunctor>(func).template apply<uint8_t, 1, true>(); break;
-        case Int16: std::forward<ApplyFunctor>(func).template apply<int16_t, 1, false>(); break;
-        case Int16Norm: std::forward<ApplyFunctor>(func).template apply<int16_t, 1, true>(); break;
-        case UInt16: std::forward<ApplyFunctor>(func).template apply<uint16_t, 1, false>(); break;
-        case UInt16Norm:
-            std::forward<ApplyFunctor>(func).template apply<uint16_t, 1, true>();
-            break;
-        case Int32: std::forward<ApplyFunctor>(func).template apply<int32_t, 1, false>(); break;
-        case Int32Norm: std::forward<ApplyFunctor>(func).template apply<int32_t, 1, true>(); break;
-        case UInt32: std::forward<ApplyFunctor>(func).template apply<uint32_t, 1, false>(); break;
-        case UInt32Norm:
-            std::forward<ApplyFunctor>(func).template apply<uint32_t, 1, true>();
-            break;
-        case Float16: std::forward<ApplyFunctor>(func).template apply<float16_t, 1, false>(); break;
-        case Float32: std::forward<ApplyFunctor>(func).template apply<float, 1, false>(); break;
-        case Int8_2: std::forward<ApplyFunctor>(func).template apply<int8_t, 2, false>(); break;
-        case Int8Norm_2: std::forward<ApplyFunctor>(func).template apply<int8_t, 2, true>(); break;
-        case UInt8_2: std::forward<ApplyFunctor>(func).template apply<uint8_t, 2, false>(); break;
-        case UInt8Norm_2:
-            std::forward<ApplyFunctor>(func).template apply<uint8_t, 2, true>();
-            break;
-        case Int16_2: std::forward<ApplyFunctor>(func).template apply<int16_t, 2, false>(); break;
-        case Int16Norm_2:
-            std::forward<ApplyFunctor>(func).template apply<int16_t, 2, true>();
-            break;
-        case UInt16_2: std::forward<ApplyFunctor>(func).template apply<uint16_t, 2, false>(); break;
-        case UInt16Norm_2:
-            std::forward<ApplyFunctor>(func).template apply<uint16_t, 2, true>();
-            break;
-        case Int32_2: std::forward<ApplyFunctor>(func).template apply<int32_t, 2, false>(); break;
-        case Int32Norm_2:
-            std::forward<ApplyFunctor>(func).template apply<int32_t, 2, true>();
-            break;
-        case UInt32_2: std::forward<ApplyFunctor>(func).template apply<uint32_t, 2, false>(); break;
-        case UInt32Norm_2:
-            std::forward<ApplyFunctor>(func).template apply<uint32_t, 2, true>();
-            break;
-        case Float16_2:
-            std::forward<ApplyFunctor>(func).template apply<float16_t, 2, false>();
-            break;
-        case Float32_2: std::forward<ApplyFunctor>(func).template apply<float, 2, false>(); break;
-        case Int8_3: std::forward<ApplyFunctor>(func).template apply<int8_t, 3, false>(); break;
-        case Int8Norm_3: std::forward<ApplyFunctor>(func).template apply<int8_t, 3, true>(); break;
-        case UInt8_3: std::forward<ApplyFunctor>(func).template apply<uint8_t, 3, false>(); break;
-        case UInt8Norm_3:
-            std::forward<ApplyFunctor>(func).template apply<uint8_t, 3, true>();
-            break;
-        case Int16_3: std::forward<ApplyFunctor>(func).template apply<int16_t, 3, false>(); break;
-        case Int16Norm_3:
-            std::forward<ApplyFunctor>(func).template apply<int16_t, 3, true>();
-            break;
-        case UInt16_3: std::forward<ApplyFunctor>(func).template apply<uint16_t, 3, false>(); break;
-        case UInt16Norm_3:
-            std::forward<ApplyFunctor>(func).template apply<uint16_t, 3, true>();
-            break;
-        case Int32_3: std::forward<ApplyFunctor>(func).template apply<int32_t, 3, false>(); break;
-        case Int32Norm_3:
-            std::forward<ApplyFunctor>(func).template apply<int32_t, 3, true>();
-            break;
-        case UInt32_3: std::forward<ApplyFunctor>(func).template apply<uint32_t, 3, false>(); break;
-        case UInt32Norm_3:
-            std::forward<ApplyFunctor>(func).template apply<uint32_t, 3, true>();
-            break;
-        case Float16_3:
-            std::forward<ApplyFunctor>(func).template apply<float16_t, 3, false>();
-            break;
-        case Float32_3: std::forward<ApplyFunctor>(func).template apply<float, 3, false>(); break;
-        case Int8_4: std::forward<ApplyFunctor>(func).template apply<int8_t, 4, false>(); break;
-        case Int8Norm_4: std::forward<ApplyFunctor>(func).template apply<int8_t, 4, true>(); break;
-        case UInt8_4: std::forward<ApplyFunctor>(func).template apply<uint8_t, 4, false>(); break;
-        case UInt8Norm_4:
-            std::forward<ApplyFunctor>(func).template apply<uint8_t, 4, true>();
-            break;
-        case Int16_4: std::forward<ApplyFunctor>(func).template apply<int16_t, 4, false>(); break;
-        case Int16Norm_4:
-            std::forward<ApplyFunctor>(func).template apply<int16_t, 4, true>();
-            break;
-        case UInt16_4: std::forward<ApplyFunctor>(func).template apply<uint16_t, 4, false>(); break;
-        case UInt16Norm_4:
-            std::forward<ApplyFunctor>(func).template apply<uint16_t, 4, true>();
-            break;
-        case Int32_4: std::forward<ApplyFunctor>(func).template apply<int32_t, 4, false>(); break;
-        case Int32Norm_4:
-            std::forward<ApplyFunctor>(func).template apply<int32_t, 4, true>();
-            break;
-        case UInt32_4: std::forward<ApplyFunctor>(func).template apply<uint32_t, 4, false>(); break;
-        case UInt32Norm_4:
-            std::forward<ApplyFunctor>(func).template apply<uint32_t, 4, true>();
-            break;
-        case Float16_4:
-            std::forward<ApplyFunctor>(func).template apply<float16_t, 4, false>();
-            break;
-        case Float32_4: std::forward<ApplyFunctor>(func).template apply<float, 4, false>(); break;
+        MY_LIST_VERTEX_FORMAT_INFO
     }
+#undef VERTEX_FORMAT_INFO
 }
 
-constexpr VertexFormat to_normalized(VertexFormat format)
-{
-    switch (format)
-    {
-        using enum VertexFormat;
-        case Int8: return Int8Norm;
-        case Int8_2: return Int8Norm_2;
-        case Int8_3: return Int8Norm_3;
-        case Int8_4: return Int8Norm_4;
-        case UInt8: return UInt8Norm;
-        case UInt8_2: return UInt8Norm_2;
-        case UInt8_3: return UInt8Norm_3;
-        case UInt8_4: return UInt8Norm_4;
-        case Int16: return Int16Norm;
-        case Int16_2: return Int16Norm_2;
-        case Int16_3: return Int16Norm_3;
-        case Int16_4: return Int16Norm_4;
-        case UInt16: return UInt16Norm;
-        case UInt16_2: return UInt16Norm_2;
-        case UInt16_3: return UInt16Norm_3;
-        case UInt16_4: return UInt16Norm_4;
-        case Int32: return Int32Norm;
-        case Int32_2: return Int32Norm_2;
-        case Int32_3: return Int32Norm_3;
-        case Int32_4: return Int32Norm_4;
-        case UInt32: return UInt32Norm;
-        case UInt32_2: return UInt32Norm_2;
-        case UInt32_3: return UInt32Norm_3;
-        case UInt32_4: return UInt32Norm_4;
-        default: return format;
-    }
-}
+// Equivalent normalized format for normalizable and non-scaled integer formats.
+// Otherwise returns the same format.
+VertexFormat to_normalized(VertexFormat format);
 
-constexpr size_t vertex_size(VertexFormat format)
-{
-    switch (format)
-    {
-        using enum VertexFormat;
-        case Int8:
-        case Int8Norm:
-        case UInt8:
-        case UInt8Norm: return 1;
-        case Int16:
-        case Int16Norm:
-        case UInt16:
-        case UInt16Norm:
-        case Float16:
-        case Int8_2:
-        case Int8Norm_2:
-        case UInt8_2:
-        case UInt8Norm_2: return 2;
-        case Int8_3:
-        case Int8Norm_3:
-        case UInt8_3:
-        case UInt8Norm_3: return 3;
-        case Int32:
-        case Int32Norm:
-        case UInt32:
-        case UInt32Norm:
-        case Float32:
-        case Int16_2:
-        case Int16Norm_2:
-        case UInt16_2:
-        case UInt16Norm_2:
-        case Float16_2:
-        case Int8_4:
-        case Int8Norm_4:
-        case UInt8_4:
-        case UInt8Norm_4: return 4;
-        case Int16_3:
-        case Int16Norm_3:
-        case UInt16_3:
-        case UInt16Norm_3:
-        case Float16_3: return 6;
-        case Int32_2:
-        case Int32Norm_2:
-        case UInt32_2:
-        case UInt32Norm_2:
-        case Float32_2:
-        case Int16_4:
-        case Int16Norm_4:
-        case UInt16_4:
-        case UInt16Norm_4:
-        case Float16_4: return 8;
-        case Int32_3:
-        case Int32Norm_3:
-        case UInt32_3:
-        case UInt32Norm_3:
-        case Float32_3: return 12;
-        case Int32_4:
-        case Int32Norm_4:
-        case UInt32_4:
-        case UInt32Norm_4:
-        case Float32_4: return 16;
-        default:
-        {
-            assert(!"Unknown vertex format");
-            return 0;
-        }
-    }
-}
+// Equivalent scaled format for non-normalized and non-scaled integer formats.
+// Otherwise returns the same format.
+VertexFormat to_scaled(VertexFormat format);
+
+// Equivalent vector format with the given number of components.
+VertexFormat to_vector_size(VertexFormat format, unsigned int component_count);
+
+// Returns the size in bytes of a single vertex with the given format.
+size_t vertex_size(VertexFormat format);
+
+bool is_normalized(VertexFormat format);
+bool is_scaled(VertexFormat format);
+bool is_integer(VertexFormat format);
+
+// Returns the divisor used to normalize an integer-normalized vertex format
+// to its GPU representation ([0-1] or [-1,1] depending on the signedness of
+// the format).
+double normalization_divisor(VertexFormat format);
 
 constexpr size_t index_size(IndexType type)
 {

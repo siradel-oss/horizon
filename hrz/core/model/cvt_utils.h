@@ -7,118 +7,60 @@
 #include "hrz/core/model/ubo_defs.h"
 
 #include <mycelium/backend.h>
+#include <mycelium/properties.h>
 
 namespace hrz::model
 {
 
 [[maybe_unused]]
-static my::VertexFormat _convert_vertex_format(
-    hrz_jobs::DecompressedDracoMesh::Attribute::DataType data_type,
-    unsigned int component_count)
+static my::VertexFormat _convert_vertex_format_type(
+    hrz_jobs::DecompressedDracoMesh::Attribute::DataType data_type)
 {
     switch (data_type)
     {
         case hrz_jobs::DecompressedDracoMesh::Attribute::DataType::INT8:
-        {
-            switch (component_count)
-            {
-                case 1: return my::VertexFormat::Int8;
-                case 2: return my::VertexFormat::Int8_2;
-                case 3: return my::VertexFormat::Int8_3;
-                case 4: return my::VertexFormat::Int8_4;
-                default: break;
-            }
-            break;
-        }
+            return my::VertexFormat::Int8;
         case hrz_jobs::DecompressedDracoMesh::Attribute::DataType::UINT8:
-        {
-            switch (component_count)
-            {
-                case 1: return my::VertexFormat::UInt8;
-                case 2: return my::VertexFormat::UInt8_2;
-                case 3: return my::VertexFormat::UInt8_3;
-                case 4: return my::VertexFormat::UInt8_4;
-                default: break;
-            }
-            break;
-        }
+            return my::VertexFormat::UInt8;
         case hrz_jobs::DecompressedDracoMesh::Attribute::DataType::INT16:
-        {
-            switch (component_count)
-            {
-                case 1: return my::VertexFormat::Int16;
-                case 2: return my::VertexFormat::Int16_2;
-                case 3: return my::VertexFormat::Int16_3;
-                case 4: return my::VertexFormat::Int16_4;
-                default: break;
-            }
-            break;
-        }
+            return my::VertexFormat::Int16;
         case hrz_jobs::DecompressedDracoMesh::Attribute::DataType::UINT16:
-        {
-            switch (component_count)
-            {
-                case 1: return my::VertexFormat::UInt16;
-                case 2: return my::VertexFormat::UInt16_2;
-                case 3: return my::VertexFormat::UInt16_3;
-                case 4: return my::VertexFormat::UInt16_4;
-                default: break;
-            }
-            break;
-        }
+            return my::VertexFormat::UInt16;
         case hrz_jobs::DecompressedDracoMesh::Attribute::DataType::INT32:
-        {
-            switch (component_count)
-            {
-                case 1: return my::VertexFormat::Int32;
-                case 2: return my::VertexFormat::Int32_2;
-                case 3: return my::VertexFormat::Int32_3;
-                case 4: return my::VertexFormat::Int32_4;
-                default: break;
-            }
-            break;
-        }
+            return my::VertexFormat::Int32;
         case hrz_jobs::DecompressedDracoMesh::Attribute::DataType::UINT32:
-        {
-            switch (component_count)
-            {
-                case 1: return my::VertexFormat::UInt32;
-                case 2: return my::VertexFormat::UInt32_2;
-                case 3: return my::VertexFormat::UInt32_3;
-                case 4: return my::VertexFormat::UInt32_4;
-                default: break;
-            }
-            break;
-        }
+            return my::VertexFormat::UInt32;
         case hrz_jobs::DecompressedDracoMesh::Attribute::DataType::FLOAT16:
-        {
-            switch (component_count)
-            {
-                case 1: return my::VertexFormat::Float16;
-                case 2: return my::VertexFormat::Float16_2;
-                case 3: return my::VertexFormat::Float16_3;
-                case 4: return my::VertexFormat::Float16_4;
-                default: break;
-            }
-            break;
-        }
+            return my::VertexFormat::Float16;
         case hrz_jobs::DecompressedDracoMesh::Attribute::DataType::FLOAT32:
-        {
-            switch (component_count)
-            {
-                case 1: return my::VertexFormat::Float32;
-                case 2: return my::VertexFormat::Float32_2;
-                case 3: return my::VertexFormat::Float32_3;
-                case 4: return my::VertexFormat::Float32_4;
-                default: break;
-            }
-            break;
-        }
-        default: break;
+            return my::VertexFormat::Float32;
+        default: assert(false && "Unhandled case"); return my::VertexFormat::UInt8;
+    }
+}
+
+[[maybe_unused]]
+static my::VertexFormat _convert_vertex_format(
+    const hrz_jobs::DecompressedDracoMesh::Attribute& attr)
+{
+    auto format =
+        my::to_vector_size(_convert_vertex_format_type(attr.data_type), attr.component_count);
+
+    if (attr.normalized
+        && attr.compression == hrz_jobs::DecompressedDracoMesh::Attribute::Compression::NONE)
+    {
+        format = my::to_normalized(format);
+    }
+    else if (
+        attr.compression == hrz_jobs::DecompressedDracoMesh::Attribute::Compression::OCT_ENCODED
+        || attr.compression == hrz_jobs::DecompressedDracoMesh::Attribute::Compression::QUANTIZED)
+    {
+        // Those are integer attributes normally but we only have floating point
+        // attributes so we mark them as scaled to avoid normalization and to be
+        // able to bind them to a floating point vertex input stream.
+        format = my::to_scaled(format);
     }
 
-    assert(false && "Unhandled case");
-    return my::VertexFormat::UInt8;
+    return format;
 }
 
 inline my::IndexType _convert_index_type(hrz_jobs::DecompressedDracoMesh::IndexType index_type)
@@ -133,16 +75,16 @@ inline my::IndexType _convert_index_type(hrz_jobs::DecompressedDracoMesh::IndexT
     }
 }
 
-inline DracoCompressionType _convert_compression_type(
+inline VertexCompressionType _convert_compression_type(
     hrz_jobs::DecompressedDracoMesh::Attribute::Compression compression)
 {
     switch (compression)
     {
         using enum hrz_jobs::DecompressedDracoMesh::Attribute::Compression;
-        case NONE: return DracoCompressionType::None;
-        case QUANTIZED: return DracoCompressionType::Quantized;
-        case OCT_ENCODED: return DracoCompressionType::OctEncoded;
-        default: assert(false && "Unhanded case"); return DracoCompressionType::None;
+        case NONE: return VertexCompressionType::None;
+        case QUANTIZED: return VertexCompressionType::Quantized;
+        case OCT_ENCODED: return VertexCompressionType::Octahedral;
+        default: assert(false && "Unhanded case"); return VertexCompressionType::None;
     }
 }
 
@@ -150,28 +92,30 @@ inline DracoCompressionType _convert_compression_type(
 static VertexCompressionParamsUniformData _to_compression_uniform_data(
     const hrz_jobs::DecompressedDracoMesh::Attribute& attr)
 {
-    using Type = DracoCompressionType;
+    using Type = VertexCompressionType;
 
     const Type type = _convert_compression_type(attr.compression);
 
     VertexCompressionParamsUniformData uniform_data;
     uniform_data.type = type;
 
-    for (size_t i = 0; i < attr.quantization_mins.size() && i < 3; ++i)
+    if (type == Type::None)
     {
-        uniform_data.quantization_mins.m[i] = attr.quantization_mins.at(i);
-    }
-
-    if (type == Type::None || attr.quantization_bits == 0)
-    {
-        uniform_data.quantization_scale = lm::vec3(1);
+        uniform_data = VertexCompressionParamsUniformData::none();
     }
     else if (type == Type::Quantized)
     {
-        uniform_data.quantization_scale =
-            lm::vec3(attr.quantization_range / (float)((1 << attr.quantization_bits) - 1));
+        lm::vec3 offset{};
+        for (size_t i = 0; i < attr.quantization_mins.size() && i < 3; ++i)
+        {
+            offset.m[i] = attr.quantization_mins.at(i);
+        }
+
+        const float scale = attr.quantization_range / (float)((1 << attr.quantization_bits) - 1);
+
+        uniform_data = VertexCompressionParamsUniformData::quantized(offset, lm::vec3(scale));
     }
-    else if (type == Type::OctEncoded)
+    else if (type == Type::Octahedral)
     {
         // Once decoded, the values always go from -1 to 1, so the range
         // is always 2. Shifting values from [0,2] to [-1,1] is done in
@@ -180,8 +124,9 @@ static VertexCompressionParamsUniformData _to_compression_uniform_data(
         // maximum encodable value, hence `-2`. This is likely to allow
         // encoding 0.
         // See normal_compression_utils.h in the Draco sources.
-        uniform_data.quantization_scale =
-            lm::vec3(2.0F / (float)((1 << attr.quantization_bits) - 2));
+        const float scale = 2.0F / (float)((1 << attr.quantization_bits) - 2);
+
+        uniform_data = VertexCompressionParamsUniformData::octahedral(lm::vec3(scale));
     }
     else
     {

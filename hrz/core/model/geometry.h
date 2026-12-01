@@ -10,6 +10,7 @@
 #include "hrz/core/model/renderable.h"
 #include "hrz/core/model/ubo_defs.h"
 #include "hrz/core/selection_storage.h"
+#include "hrz/fnd/function_ref.h"
 
 namespace hrz::model
 {
@@ -103,10 +104,17 @@ public:
 
     virtual void callback_additional_streams(
         SharedResources*,
-        const std::function<void(const AdditionalVertexInputStream&)>& callback);
-    virtual void on_add_stream(size_t primitive_index, const my::VertexInputStream& stream);
+        const hrz::function_ref<void(const AdditionalVertexInputStream&)>& callback);
 
-    virtual int select_shader_collection(size_t primitive_index) const { return 0; }
+    // Called when a new stream is added to the geometry. This can be used to track
+    // additional properties of the stream, and can also modify stream properties
+    // once they are found and before they are added to the geometry.
+    virtual my::VertexInputStream on_before_add_stream(
+        size_t /* primitive_index */,
+        const my::VertexInputStream& stream)
+    {
+        return stream;
+    }
 };
 
 class BatchedModelGeometry : public ModelGeometry
@@ -115,8 +123,6 @@ class BatchedModelGeometry : public ModelGeometry
         DataTexture<HRZ_S_B3DM_DATA_TEXTURE_WIDTH, my::TextureFormat::RG32UI, uint64_t>;
     using FeatureColorsTextureResource =
         DataTexture<HRZ_S_B3DM_DATA_TEXTURE_WIDTH, my::TextureFormat::SRGBA8, lm::ubvec4>;
-
-    std::vector<bool> _primitive_has_float_batch_ids;
 
     // When there are no feature ids, the feature ids and selection textures
     // are not created, and shared fallback textures are used instead.
@@ -142,25 +148,16 @@ public:
 
     void callback_additional_streams(
         SharedResources*,
-        const std::function<void(const AdditionalVertexInputStream&)>& callback) override;
-    void on_add_stream(size_t primitive_index, const my::VertexInputStream& stream) override;
+        const hrz::function_ref<void(const AdditionalVertexInputStream&)>& callback) override;
+
+    my::VertexInputStream on_before_add_stream(
+        size_t primitive_index,
+        const my::VertexInputStream& stream) override;
 
     void set_selection(const hrz::flat_hash_set<vector_data::FeatureIdHash>& selected_objects);
     void set_colors(std::span<const lm::ubvec4>);
 
     void update_gpu_data(Render*);
-
-    int select_shader_collection(size_t primitive_index) const override
-    {
-        if (primitive_index < _primitive_has_float_batch_ids.size())
-        {
-            return _primitive_has_float_batch_ids[primitive_index] ? 1 : 0;
-        }
-        else
-        {
-            return 0;
-        }
-    }
 
     void patch_render_data(Render*, SharedResources* sr, RenderablePrimitive::MeshRenderData*);
 };

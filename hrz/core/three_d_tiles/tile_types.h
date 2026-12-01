@@ -272,7 +272,6 @@ struct ThreeDTile
         // baked model, geometry, and material in the global cache.
         std::optional<uint64_t> _model_uri_hash;
 
-        lm::dvec3 _quantized_volume_scale;
         bool _use_east_north_up_orientation = false;
 
         hrz::model::ModelPrototype* _prototype = nullptr;
@@ -287,9 +286,7 @@ struct ThreeDTile
         hrz::picking::FeatureReference _feature_reference;
 
         std::vector<lm::vec3> _position_data;
-        std::vector<lm::usvec3> _position_quantized_data;
         std::vector<lm::vec3> _normal_data;
-        std::vector<lm::usvec4> _normal_oct32p_data;
         std::vector<lm::vec3> _scale_data;
         std::vector<uint32_t> _batch_id_data;
 

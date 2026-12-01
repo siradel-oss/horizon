@@ -10,30 +10,15 @@
 namespace hrz::model
 {
 
-constexpr uint32_t CompressedStreamOffset = 1;
-constexpr uint32_t UvStreamOffset = 2;
+constexpr uint32_t UvStreamOffset = 1;
 
-// @Note The indices of the compressed vertex streams are offset by
-// CompressedStreamOffset based on their uncompressed counterpart. Make sure to
-// not create overlaps when modifying those indices.
-//      -slerouzic, 2021-11-29
 enum
 {
     PositionStreamIndex = 0,
-    CompressedPositionStreamIndex = PositionStreamIndex + CompressedStreamOffset,
-
-    NormalStreamIndex = 2,
-    CompressedNormalStreamIndex = NormalStreamIndex + CompressedStreamOffset,
-
-    ColorStreamIndex = 4,
-    // Compressed colors don't exist
-
-    Uv0StreamIndex = 6,
-    CompressedUv0StreamIndex = Uv0StreamIndex + CompressedStreamOffset,
-
+    NormalStreamIndex = 1,
+    ColorStreamIndex = 2,
+    Uv0StreamIndex = 3,
     Uv1StreamIndex = Uv0StreamIndex + UvStreamOffset,
-    CompressedUv1StreamIndex = Uv1StreamIndex + CompressedStreamOffset,
-
     B3dm_BatchIdStreamIndex = 10
 };
 
@@ -49,8 +34,6 @@ enum
     B3dm_FeatureSelectionSampler,
 
     Instanced_PositionSampler = _LastCommonSampler + 1,
-    Instanced_CompressedPositionSampler,
-    Instanced_NormalSampler,
     Instanced_CompressedNormalSampler,
     Instanced_ScaleSampler,
     Instanced_ColorSampler,
@@ -91,31 +74,20 @@ struct SharedResources
     my::ResourceHandle instanced_selection_shader;
 
     my::ResourceHandle b3dm_opaque_shader;
-    my::ResourceHandle b3dm_opaque_float_batch_ids_shader;
     my::ResourceHandle b3dm_transparent_shader;
-    my::ResourceHandle b3dm_transparent_float_batch_ids_shader;
     my::ResourceHandle b3dm_picking_shader;
-    my::ResourceHandle b3dm_picking_float_batch_ids_shader;
     my::ResourceHandle b3dm_depth_shader;
-    my::ResourceHandle b3dm_depth_float_batch_ids_shader;
     my::ResourceHandle b3dm_selection_shader;
-    my::ResourceHandle b3dm_selection_float_batch_ids_shader;
 
     my::ResourceHandle fallback_position_vertex_buffer;
-    my::ResourceHandle fallback_compressed_position_vertex_buffer;
     my::ResourceHandle fallback_normal_vertex_buffer;
-    my::ResourceHandle fallback_compressed_normal_vertex_buffer;
     my::ResourceHandle fallback_color_vertex_buffer;
     my::ResourceHandle fallback_uv_vertex_buffer;
-    my::ResourceHandle fallback_compressed_uv_vertex_buffer;
     my::ResourceHandle fallback_batch_id_vertex_buffer;
     my::VertexInputStream fallback_position_vertex_stream;
-    my::VertexInputStream fallback_compressed_position_vertex_stream;
     my::VertexInputStream fallback_normal_vertex_stream;
-    my::VertexInputStream fallback_compressed_normal_vertex_stream;
     my::VertexInputStream fallback_color_vertex_stream;
     my::VertexInputStream fallback_uv_vertex_stream;
-    my::VertexInputStream fallback_compressed_uv_vertex_stream;
     my::VertexInputStream fallback_batch_id_vertex_stream;
     my::ResourceHandle fallback_texture;
     // Used by batched models that have no feature ids, all zeros.

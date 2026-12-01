@@ -73,14 +73,14 @@ void main()
         return;
     }
 
-    vec3 pos_point = hrz_point_cloud.linear_transform * (i_position * hrz_point_cloud.quantized_position_scale + hrz_point_cloud.quantized_position_offset);
+    vec3 pos_point = hrz_point_cloud.linear_transform * (i_position * hrz_point_cloud.quantized_position_scale);
     vec4 pos_model = vec4(translate_relative_to_camera(pos_point, hrz_point_cloud.rtc_low.xyz, hrz_point_cloud.rtc_high.xyz), 1);
     vec4 pos_view = hrz_frame.view_cc_matrix * pos_model;
 
     do_clipping(pos_view, hrz_point_cloud.clip_id);
 
 #ifdef POINT_CLOUD_VISUAL
-    vec3 normal = octahedral_decompress_normal(i_compressed_normal, 8u);
+    vec3 normal = octahedral_decode_packed8(i_compressed_normal);
     mat3 view_normal_matrix = mat3(hrz_frame.view_matrix);
     v_normal = normalize(view_normal_matrix * hrz_point_cloud.normal_matrix * normal);
 

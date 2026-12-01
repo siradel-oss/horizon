@@ -54,8 +54,8 @@ Anchor fetch_anchor(uint anchor_index)
     Anchor anchor;
     anchor.in_tile_pos = uintBitsToFloat(data0.xyz);
     anchor.pos_offset = uintBitsToFloat(data1.xyz);
-    anchor.local_east_axis = octahedral_decompress_normal(data2.w);
-    anchor.local_up_axis = octahedral_decompress_normal(data3.x);
+    anchor.local_east_axis = octahedral_decode_packed16(data2.w);
+    anchor.local_up_axis = octahedral_decode_packed16(data3.x);
     anchor.rotation = euler_angles_xyz_to_mat4(uintBitsToFloat(data2.xyz));
     anchor.feature_index = data3.y;
     anchor.feature_id = data3.zw;

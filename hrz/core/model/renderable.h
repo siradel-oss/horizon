@@ -7,7 +7,6 @@
 #include "hrz/core/model/ubo_defs.h"
 #include "hrz/core/render/context.h"
 #include "hrz/core/render/defs.h"
-#include "hrz/fnd/mem.h"
 
 #include <lin_maths.h>
 #include <mycelium/renderer.h>
@@ -17,8 +16,6 @@ namespace hrz::model
 
 struct RenderablePrimitive : public my::Renderer::UserDataRenderable
 {
-    static constexpr size_t MaxShaderCollections = 2;
-
     struct ShaderCollection
     {
         my::ResourceHandle visual_opaque;
@@ -37,12 +34,8 @@ struct RenderablePrimitive : public my::Renderer::UserDataRenderable
 
         // Nothing is owned
         my::ResourceHandle ubo;
-        // This is used to select variants of a shader based on primitive properties.
-        // For example for batched models, variant 0 has integer batch ids, and variant 1 has
-        // float batch ids. We place both collections here and the primitive can then
-        // choose which one to use. This deduplicates shaders being put in primitive
-        // render data, which can be in a much greater number that mesh render data.
-        ShaderCollection shaders_collections[MaxShaderCollections];
+
+        ShaderCollection shaders_collection;
 
         // Only filled when written to the renderer queue.
         // This points to memory in the renderer queue.
@@ -59,7 +52,6 @@ struct RenderablePrimitive : public my::Renderer::UserDataRenderable
         my::ResourceHandle vertex_input;
         my::ResourceHandle textures[MaterialCount];
         my::ResourceHandle samplers[MaterialCount];
-        int shaders_collection; // Index in MeshRenderData.shaders_collections
 
         uint32_t prim_draw_ubo_offset;
         uint32_t prim_transform_ubo_offset;
@@ -78,7 +70,7 @@ struct RenderablePrimitive : public my::Renderer::UserDataRenderable
     {
         rb->push_state();
 
-        my::UboBinding ubo_bindings[] = {
+        const my::UboBinding ubo_bindings[] = {
             {UboMeshParams, data->mesh->ubo, 0, sizeof(MeshUniformData)},
             {UboPrimitiveDrawParams, data->mesh->ubo, data->prim_draw_ubo_offset,
              sizeof(PrimitiveDrawUniformData)},
@@ -105,7 +97,7 @@ struct RenderablePrimitive : public my::Renderer::UserDataRenderable
             rb->bind(data->mesh->texture_bindings);
         }
 
-        auto state = rb->get_current_state();
+        const auto state = rb->get_current_state();
 
         r->draw(data->batch, shader, data->vertex_input, state.ubos, state.textures);
 
@@ -124,7 +116,7 @@ struct RenderablePrimitive : public my::Renderer::UserDataRenderable
         auto user_data = (const SceneViewRenderGraphUserData*)user_data_raw;
         if (((1 << user_data->scene_view) & data->mesh->scene_views_bitset) == 0) return;
 
-        const ShaderCollection& shaders = data->mesh->shaders_collections[data->shaders_collection];
+        const ShaderCollection& shaders = data->mesh->shaders_collection;
 
         my::ResourceHandle shader;
         switch (render_type)
@@ -160,7 +152,7 @@ struct RenderablePrimitive : public my::Renderer::UserDataRenderable
         void* user_data) const override
     {
         const auto* mesh_data = (const MeshRenderData*)user_data;
-        auto bin_mask = (mesh_data->is_transparent || primitive_data.is_transparent)
+        const auto bin_mask = (mesh_data->is_transparent || primitive_data.is_transparent)
             ? RenderWorldTransparentBin
             : RenderWorldOpaqueBin;
 

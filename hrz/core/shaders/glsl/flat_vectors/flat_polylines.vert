@@ -62,8 +62,8 @@ void main()
     v_feature_index = i_feature_index;
 #endif
 
-    vec3 normal0 = octahedral_decompress_normal(i_normal0);
-    vec3 normal1 = octahedral_decompress_normal(i_normal1);
+    vec3 normal0 = octahedral_decode_packed16(i_normal0);
+    vec3 normal1 = octahedral_decode_packed16(i_normal1);
 
     float width = i_width;
     v_color = i_color;

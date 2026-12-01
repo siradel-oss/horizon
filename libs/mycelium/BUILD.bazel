@@ -15,6 +15,7 @@ glsl_version_info_header(
 SRCS = [
     "instance.cpp",
     "internal/log.cpp",
+    "properties.cpp",
     "resource_context.cpp",
     "render_context.cpp",
     "renderer.cpp",

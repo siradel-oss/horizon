@@ -196,65 +196,35 @@ enum class IndexType
     UInt,
 };
 
+// clang-format off
+#define MY_DEFINE_VECTOR_VERTEX_FORMAT_INFO(name, backing_type, is_normalized, is_scaled, to_normalized, to_scaled)                                          \
+    VERTEX_FORMAT_INFO(name,            backing_type, 1, is_normalized, is_scaled, to_normalized,       to_scaled,      name, name##_2, name##_3, name##_4)  \
+    VERTEX_FORMAT_INFO(name##_2,        backing_type, 2, is_normalized, is_scaled, to_normalized##_2,   to_scaled##_2,  name, name##_2, name##_3, name##_4)  \
+    VERTEX_FORMAT_INFO(name##_3,        backing_type, 3, is_normalized, is_scaled, to_normalized##_3,   to_scaled##_3,  name, name##_2, name##_3, name##_4)  \
+    VERTEX_FORMAT_INFO(name##_4,        backing_type, 4, is_normalized, is_scaled, to_normalized##_4,   to_scaled##_4,  name, name##_2, name##_3, name##_4)
+
+#define MY_DEFINE_INTEGER_VERTEX_FORMAT_INFO(name, backing_type) \
+    MY_DEFINE_VECTOR_VERTEX_FORMAT_INFO(name,            backing_type, false,   false,  name##Norm,     name##Scaled)   \
+    MY_DEFINE_VECTOR_VERTEX_FORMAT_INFO(name##Norm,      backing_type, true,    false,  name##Norm,     name##Norm)     \
+    MY_DEFINE_VECTOR_VERTEX_FORMAT_INFO(name##Scaled,    backing_type, false,   true,   name##Scaled,   name##Scaled)
+
+#define MY_LIST_VERTEX_FORMAT_INFO \
+    MY_DEFINE_INTEGER_VERTEX_FORMAT_INFO(Int8,      int8_t)     \
+    MY_DEFINE_INTEGER_VERTEX_FORMAT_INFO(UInt8,     uint8_t)    \
+    MY_DEFINE_INTEGER_VERTEX_FORMAT_INFO(Int16,     int16_t)    \
+    MY_DEFINE_INTEGER_VERTEX_FORMAT_INFO(UInt16,    uint16_t)   \
+    MY_DEFINE_INTEGER_VERTEX_FORMAT_INFO(Int32,     int32_t)    \
+    MY_DEFINE_INTEGER_VERTEX_FORMAT_INFO(UInt32,    uint32_t)   \
+    MY_DEFINE_VECTOR_VERTEX_FORMAT_INFO(Float16,    ::my::float16_t,  false, false, Float16, Float16) \
+    MY_DEFINE_VECTOR_VERTEX_FORMAT_INFO(Float32,    float,            false, false, Float32, Float32)
+// clang-format on
+
+#define VERTEX_FORMAT_INFO(name, ...) name,
 enum class VertexFormat
 {
-    Int8,
-    Int8Norm,
-    UInt8,
-    UInt8Norm,
-    Int16,
-    Int16Norm,
-    UInt16,
-    UInt16Norm,
-    Int32,
-    Int32Norm,
-    UInt32,
-    UInt32Norm,
-    Float16,
-    Float32,
-    Int8_2,
-    Int8Norm_2,
-    UInt8_2,
-    UInt8Norm_2,
-    Int16_2,
-    Int16Norm_2,
-    UInt16_2,
-    UInt16Norm_2,
-    Int32_2,
-    Int32Norm_2,
-    UInt32_2,
-    UInt32Norm_2,
-    Float16_2,
-    Float32_2,
-    Int8_3,
-    Int8Norm_3,
-    UInt8_3,
-    UInt8Norm_3,
-    Int16_3,
-    Int16Norm_3,
-    UInt16_3,
-    UInt16Norm_3,
-    Int32_3,
-    Int32Norm_3,
-    UInt32_3,
-    UInt32Norm_3,
-    Float16_3,
-    Float32_3,
-    Int8_4,
-    Int8Norm_4,
-    UInt8_4,
-    UInt8Norm_4,
-    Int16_4,
-    Int16Norm_4,
-    UInt16_4,
-    UInt16Norm_4,
-    Int32_4,
-    Int32Norm_4,
-    UInt32_4,
-    UInt32Norm_4,
-    Float16_4,
-    Float32_4,
+    MY_LIST_VERTEX_FORMAT_INFO
 };
+#undef VERTEX_FORMAT_INFO
 
 enum class TextureFormat
 {

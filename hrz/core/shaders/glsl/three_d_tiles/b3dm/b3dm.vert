@@ -17,11 +17,12 @@
 #include "gltf/defs.glsl"
 #include "gltf/attributes.glsl"
 
-#ifdef B3DM_FLOAT_BATCH_IDS
-layout(location = 10) in float i_batch_id;
-#else
-layout(location = 10) in uint i_batch_id;
-#endif
+// It might seem a bit weird to use floats for batch IDs, but some old datasets
+// use them. And since they are really indices and not IDs, they can't be _that_
+// big. So to avoid having two variants of this shader for floats & integers,
+// we just use floats, and integer attributes are scaled.
+//      -slerouzic, 2026-11-17
+layout(location = 10) in highp float i_batch_id;
 
 #define varying out
 #include "three_d_tiles/b3dm/interface.glsl"

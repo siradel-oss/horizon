@@ -4,6 +4,7 @@
 #pragma once
 
 #include "hrz/common/blob_allocator.h"
+#include "hrz/fnd/inlined_vector.h"
 
 #include <lin_maths.h>
 
@@ -60,7 +61,7 @@ struct DecompressedDracoMesh
         uint32_t stride;
         Compression compression;
         uint32_t quantization_bits;
-        std::vector<float> quantization_mins;
+        hrz::InlinedVector<float, 4> quantization_mins;
         float quantization_range;
     };
 

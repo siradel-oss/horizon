@@ -7,6 +7,7 @@
 #include "hrz/core/jobs/jobs_declarations.h"
 #include "hrz/fnd/log.h"
 #include "hrz/fnd/maths.h"
+#include "hrz/fnd/meta.h"
 
 #include <draco/attributes/attribute_octahedron_transform.h>
 #include <draco/attributes/attribute_quantization_transform.h>
@@ -14,26 +15,16 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <limits>
 #include <optional>
+#include <type_traits>
 #include <vector>
 
 using Mesh = hrz_jobs::DecompressedDracoMesh;
 
 namespace
 {
-
-// A constructor that is equivalent to this function is available in Draco 1.4.
-draco::BoundingBox make_empty_bounding_box()
-{
-    return draco::BoundingBox(
-        draco::Vector3f(
-            std::numeric_limits<float>::max(), std::numeric_limits<float>::max(),
-            std::numeric_limits<float>::max()),
-        draco::Vector3f(
-            -std::numeric_limits<float>::max(), -std::numeric_limits<float>::max(),
-            -std::numeric_limits<float>::max()));
-}
 
 Mesh::Attribute::Type convert_vertex_type(draco::GeometryAttribute::Type type)
 {
@@ -150,9 +141,22 @@ Attribute get_mesh_attribute(const draco::Mesh* mesh, int index)
     }
     else if (octahedron.InitFromAttribute(*attribute.draco))
     {
-        attribute.compression = Mesh::Attribute::Compression::OCT_ENCODED;
-        attribute.quantization_bits = octahedron.quantization_bits();
-        attribute.quantization_range = 2;
+        if (attribute.draco->attribute_type() != draco::GeometryAttribute::Type::NORMAL)
+        {
+            HRZ_LOG_WARNING(
+                "Draco attribute {} is octahedron compressed, but is not a normal. "
+                "This is not supported.",
+                attribute.draco->unique_id());
+
+            // Weird stuff is going to happen!
+            attribute.compression = Mesh::Attribute::Compression::NONE;
+        }
+        else
+        {
+            attribute.compression = Mesh::Attribute::Compression::OCT_ENCODED;
+            attribute.quantization_bits = octahedron.quantization_bits();
+            attribute.quantization_range = 2;
+        }
     }
     else
     {
@@ -170,75 +174,196 @@ size_t determine_attribute_offset(const Attribute& attribute, size_t current_off
     return hrz::align_up_po2<size_t>(current_offset, attribute.size >= 3 ? 4 : 2);
 }
 
+template<std::integral T>
 void copy_compressed_value(
+    uint64_t values[4],
+    uint8_t component_count,
+    uint32_t /* quantization_bits */,
+    std::byte* dst)
+{
+    T v[4];
+    for (unsigned int i = 0; i < component_count; ++i)
+    {
+        v[i] = static_cast<T>(values[i]);
+    }
+    std::memcpy(dst, v, sizeof(T) * component_count);
+}
+
+void copy_compressed_value_truncated(
     uint64_t values[4],
     uint8_t component_count,
     uint32_t quantization_bits,
     std::byte* dst)
 {
-    if (quantization_bits <= 8)
+    // Only attribute values up to 32-bit wide are supported.
+    // Values wider than that are right-shifted to fit in 32 bits.
+    // This changes how the values must be scaled later on.
+
+    const uint32_t right_shift = quantization_bits - 32;
+    uint32_t u32_values[4];
+    for (unsigned int i = 0; i < component_count; ++i)
     {
-        uint8_t u8_values[4];
-        for (unsigned int i = 0; i < component_count; ++i)
-        {
-            u8_values[i] = (uint8_t)values[i];
-        }
-        std::memcpy(dst, u8_values, sizeof(uint8_t) * component_count);
+        u32_values[i] = (uint32_t)(values[i] >> right_shift);
     }
-    else if (quantization_bits <= 16)
+    std::memcpy(dst, u32_values, sizeof(uint32_t) * component_count);
+}
+
+auto get_copy_compressed_value_fn(uint32_t bits)
+{
+    if (bits <= 8)
     {
-        uint16_t u16_values[4];
-        for (unsigned int i = 0; i < component_count; ++i)
-        {
-            u16_values[i] = (uint16_t)values[i];
-        }
-        std::memcpy(dst, u16_values, sizeof(uint16_t) * component_count);
+        return copy_compressed_value<uint8_t>;
     }
-    else if (quantization_bits <= 32)
+    else if (bits <= 16)
     {
-        uint32_t u32_values[4];
-        for (unsigned int i = 0; i < component_count; ++i)
-        {
-            u32_values[i] = (uint32_t)values[i];
-        }
-        std::memcpy(dst, u32_values, sizeof(uint32_t) * component_count);
+        return copy_compressed_value<uint16_t>;
+    }
+    else if (bits <= 32)
+    {
+        return copy_compressed_value<uint32_t>;
     }
     else
     {
-        // Only attribute values up to 32-bit wide are supported.
-        // Values wider than that are right-shifted to fit in 32 bits.
-        // This changes how the values must be scaled later on.
-
-        uint32_t right_shift = quantization_bits - 32;
-        uint32_t u32_values[4];
-        for (unsigned int i = 0; i < component_count; ++i)
-        {
-            u32_values[i] = (uint32_t)(values[i] >> right_shift);
-        }
-        std::memcpy(dst, u32_values, sizeof(uint32_t) * component_count);
+        assert(bits <= 64);
+        return copy_compressed_value_truncated;
     }
 }
 
-void copy_attribute_value(
+template<bool kUpdateBbox>
+void copy_attribute_values(
+    const Attribute& attribute,
+    uint8_t /* component_count */,
+    std::byte* vertex_buffer,
+    size_t vertex_count,
+    size_t stride,
+    lm::bbox3& bbox)
+{
+    for (unsigned int i = 0; i < vertex_count; ++i)
+    {
+        const auto index = attribute.draco->mapped_index(draco::PointIndex(i));
+        std::byte* dst = vertex_buffer + stride * i;
+
+        attribute.draco->GetValue(index, (void*)dst);
+
+        if constexpr (kUpdateBbox)
+        {
+            lm::vec3 values;
+            attribute.draco->ConvertValue<float>(index, 3, values.m);
+            bbox = lm::expand(bbox, values);
+        }
+    }
+}
+
+// When TStorage is an integral type, we don't go through slow Draco functions.
+// But you have to make sure they correspond exactly to the stored type.
+// This is to avoid having too many permutations, but still fast-ish reads.
+template<typename TStorage>
+void read_quantized_value(
+    const draco::PointAttribute& attribute,
+    draco::AttributeValueIndex index,
+    uint8_t component_count,
+    uint64_t values[4])
+{
+    if constexpr (std::is_void_v<TStorage>)
+    {
+        attribute.ConvertValue<uint64_t>(index, component_count, values);
+    }
+    else
+    {
+        // We check that we didn't monomorphize incorrectly
+        assert(draco::DataTypeLength(attribute.data_type()) == sizeof(TStorage));
+
+        TStorage stored[4];
+        std::memcpy(stored, attribute.GetAddress(index), sizeof(TStorage) * component_count);
+        for (unsigned int c = 0; c < component_count; ++c)
+        {
+            values[c] = static_cast<uint64_t>(stored[c]);
+        }
+    }
+}
+
+// When TDst is an integral type, we monomorphize the copy_compressed_value function
+// instead of going through a function pointer. This is to avoid having too many
+// permutations, but still allow inlining in common cases.
+template<typename TDst>
+void write_quantized_value(
+    uint64_t values[4],
+    uint8_t component_count,
+    uint32_t quantization_bits,
+    std::byte* dst,
+    [[maybe_unused]] decltype(get_copy_compressed_value_fn(0)) copy_compressed_value_fn)
+{
+    if constexpr (std::is_void_v<TDst>)
+    {
+        copy_compressed_value_fn(values, component_count, quantization_bits, dst);
+    }
+    else
+    {
+        copy_compressed_value<TDst>(values, component_count, quantization_bits, dst);
+    }
+}
+
+// The presence of TStorage and TDst control the monomorphization of the read and
+// write functions. See comments above. They have to be either both void or both
+// non-void, otherwise the code will not compile.
+// The same incariants as explained in the read_quantized_value and
+// write_quantized_value functions apply.
+template<typename TStorage, typename TDst>
+void copy_octahedral_attribute_values(
     const Attribute& attribute,
     uint8_t component_count,
-    draco::AttributeValueIndex index,
-    std::byte* dst,
-    draco::BoundingBox& bbox)
+    std::byte* vertex_buffer,
+    size_t vertex_count,
+    size_t stride,
+    lm::bbox3& /* bbox */)
 {
-    assert(component_count <= 4);
+    static_assert(std::is_void_v<TStorage> == std::is_void_v<TDst>);
 
-    bool update_bbox =
-        attribute.draco->attribute_type() == draco::GeometryAttribute::Type::POSITION;
+    const auto copy_compressed_value_fn = get_copy_compressed_value_fn(attribute.quantization_bits);
 
-    if (attribute.compression == Mesh::Attribute::Compression::QUANTIZED)
+    for (unsigned int i = 0; i < vertex_count; ++i)
     {
-        uint64_t values[4];
-        attribute.draco->ConvertValue<uint64_t>(index, values);
-        int32_t bits = attribute.quantization_bits;
-        copy_compressed_value(values, component_count, bits, dst);
+        const auto index = attribute.draco->mapped_index(draco::PointIndex(i));
+        std::byte* dst = vertex_buffer + stride * i;
 
-        if (update_bbox)
+        uint64_t values[4];
+        read_quantized_value<TStorage>(*attribute.draco, index, component_count, values);
+
+        const int32_t bits = attribute.quantization_bits;
+        write_quantized_value<TDst>(values, component_count, bits, dst, copy_compressed_value_fn);
+    }
+}
+
+// The presence of TStorage and TDst control the monomorphization of the read and
+// write functions. See comments above. They have to be either both void or both
+// non-void, otherwise the code will not compile.
+// The same incariants as explained in the read_quantized_value and
+// write_quantized_value functions apply.
+template<typename TStorage, typename TDst, bool kUpdateBbox>
+void copy_quantized_attribute_values(
+    const Attribute& attribute,
+    uint8_t component_count,
+    std::byte* vertex_buffer,
+    size_t vertex_count,
+    size_t stride,
+    lm::bbox3& bbox)
+{
+    static_assert(std::is_void_v<TStorage> == std::is_void_v<TDst>);
+
+    const auto copy_compressed_value_fn = get_copy_compressed_value_fn(attribute.quantization_bits);
+
+    for (unsigned int i = 0; i < vertex_count; ++i)
+    {
+        const auto index = attribute.draco->mapped_index(draco::PointIndex(i));
+        std::byte* dst = vertex_buffer + stride * i;
+
+        uint64_t values[4];
+        read_quantized_value<TStorage>(*attribute.draco, index, component_count, values);
+
+        const int32_t bits = attribute.quantization_bits;
+        write_quantized_value<TDst>(values, component_count, bits, dst, copy_compressed_value_fn);
+
+        if constexpr (kUpdateBbox)
         {
             // The method `PointCloud::ComputeBoundingBox()` exists, but
             // returns transformed values when `SetSkipAttributeTransform()`
@@ -247,64 +372,92 @@ void copy_attribute_value(
             // to be able to return the actual bounding box from the job.
 
             const auto& mins = attribute.quantization_min_values;
-            float range = attribute.quantization_range;
-            float scale = range / (float)((1 << bits) - 1);
+            const float range = attribute.quantization_range;
+            const float scale = range / (float)((1 << bits) - 1);
 
-            draco::Vector3f float_values;
+            lm::vec3 float_values;
             for (unsigned int i = 0; i < 3 && i < component_count; ++i)
             {
-                float_values[i] = (float)values[i] * scale + mins[i];
+                float_values.m[i] = (float)values[i] * scale + mins[i];
             }
-            bbox.Update(float_values);
+            bbox = lm::expand(bbox, float_values);
         }
-
-        return;
-    }
-    else if (attribute.compression == Mesh::Attribute::Compression::OCT_ENCODED)
-    {
-        uint64_t values[4];
-        attribute.draco->ConvertValue<uint64_t>(index, values);
-        int32_t bits = attribute.quantization_bits;
-        copy_compressed_value(values, component_count, bits, dst);
-        return;
-    }
-
-    attribute.draco->GetValue(index, (void*)dst);
-
-    if (update_bbox)
-    {
-        draco::Vector3f values;
-        attribute.draco->ConvertValue<float>(index, 3, values.data());
-        bbox.Update(values);
     }
 }
 
-template<typename TOut>
-void copy_convert_attribute_value(
+template<typename TOut, bool kUpdateBbox = false>
+void copy_convert_attribute_values(
     const Attribute& attribute,
     uint8_t component_count,
-    draco::AttributeValueIndex index,
-    std::byte* dst,
-    draco::BoundingBox& bbox)
+    std::byte* vertex_buffer,
+    size_t vertex_count,
+    size_t stride,
+    lm::bbox3& bbox)
 {
-    assert(component_count > 0 || component_count <= 4);
+    assert(component_count > 0 && component_count <= 4);
+    assert(!kUpdateBbox || component_count >= 3);
 
-    TOut data[4];
-    attribute.draco->ConvertValue<TOut>(index, data);
-    std::memcpy((void*)dst, (void*)&data, sizeof(TOut) * component_count);
-
-    if (attribute.draco->attribute_type() == draco::GeometryAttribute::Type::POSITION)
+    for (size_t i = 0; i < vertex_count; ++i)
     {
-        draco::Vector3f values;
-        attribute.draco->ConvertValue<float>(index, 3, values.data());
-        bbox.Update(values);
+        const auto index = attribute.draco->mapped_index(draco::PointIndex(i));
+        std::byte* dst = vertex_buffer + stride * i;
+
+        TOut data[4]{};
+        attribute.draco->ConvertValue<TOut>(index, component_count, data);
+        std::memcpy(dst, data, sizeof(TOut) * component_count);
+
+        if constexpr (kUpdateBbox)
+        {
+            const lm::vec3 pt((float)data[0], (float)data[1], (float)data[2]);
+            bbox = lm::expand(bbox, pt);
+        }
     }
 }
+
+template<typename TStorage, bool kUpdateBbox>
+auto get_copy_quantized_attribute_values_fn(uint32_t bits)
+{
+    if constexpr (std::is_void_v<TStorage>)
+    {
+        return copy_quantized_attribute_values<void, void, kUpdateBbox>;
+    }
+    else
+    {
+        assert(bits <= 8 * sizeof(TStorage));
+        if (bits <= 8) return copy_quantized_attribute_values<TStorage, uint8_t, kUpdateBbox>;
+        if (bits <= 16) return copy_quantized_attribute_values<TStorage, uint16_t, kUpdateBbox>;
+        return copy_quantized_attribute_values<TStorage, uint32_t, kUpdateBbox>;
+    }
+}
+
+template<typename TStorage>
+auto get_copy_octahedral_attribute_values_fn(uint32_t bits)
+{
+    if constexpr (std::is_void_v<TStorage>)
+    {
+        return copy_octahedral_attribute_values<void, void>;
+    }
+    else
+    {
+        assert(bits <= 8 * sizeof(TStorage));
+        if (bits <= 8) return copy_octahedral_attribute_values<TStorage, uint8_t>;
+        if (bits <= 16) return copy_octahedral_attribute_values<TStorage, uint16_t>;
+        return copy_octahedral_attribute_values<TStorage, uint32_t>;
+    }
+}
+
+using CopyAttributeValuesFn = void (*)(
+    const Attribute&,
+    uint8_t component_count,
+    std::byte* dst,
+    size_t count,
+    size_t stride,
+    lm::bbox3&);
 
 /**
  * The returned bounding box is only valid for the POSITION vertex attribute.
  */
-draco::BoundingBox add_attribute_to_response(
+lm::bbox3 add_attribute_to_response(
     const Attribute& attribute,
     size_t vertex_count,
     std::byte* vertex_buffer,
@@ -312,39 +465,70 @@ draco::BoundingBox add_attribute_to_response(
 {
     HRZ_SCOPED_SAMPLE("add attribute to response");
 
-    auto data_type = attribute.draco->data_type();
-    auto component_count = attribute.draco->num_components();
-    auto copy_func = copy_attribute_value;
+    const bool update_bbox =
+        attribute.draco->attribute_type() == draco::GeometryAttribute::Type::POSITION;
+    const auto data_type = attribute.draco->data_type();
+    const auto component_count = attribute.draco->num_components();
 
-    draco::BoundingBox bbox = make_empty_bounding_box();
-
-    // 64-bit attributes are not supported in the rest of the engine,
-    // so they are converted to 32 bit here.
-    if (attribute.compression == Mesh::Attribute::Compression::NONE)
-    {
-        switch (data_type)
+    const auto copy_func = hrz::dispatch_bool<CopyAttributeValuesFn>(
+        update_bbox,
+        [&](auto update_bbox_tag)
         {
-            case draco::DataType::DT_INT64:
-                stride = sizeof(int32_t);
-                copy_func = copy_convert_attribute_value<int32_t>;
-            case draco::DataType::DT_UINT64:
-                stride = sizeof(uint32_t);
-                copy_func = copy_convert_attribute_value<uint32_t>;
-            case draco::DataType::DT_FLOAT64:
-                stride = sizeof(float_t);
-                copy_func = copy_convert_attribute_value<float_t>;
-                break;
-            default: break;
-        }
-    }
+            static constexpr bool kUpdateBbox = decltype(update_bbox_tag)::value;
+            switch (attribute.compression)
+            {
+                case Mesh::Attribute::Compression::NONE:
+                    switch (data_type)
+                    {
+                        // 64-bit attributes are not supported in the rest of the engine,
+                        // so they are converted to 32 bit here.
+                        case draco::DataType::DT_INT64:
+                            return copy_convert_attribute_values<int32_t, kUpdateBbox>;
+                        case draco::DataType::DT_UINT64:
+                            return copy_convert_attribute_values<uint32_t, kUpdateBbox>;
+                        case draco::DataType::DT_FLOAT64:
+                            return copy_convert_attribute_values<float, kUpdateBbox>;
+                        default: return copy_attribute_values<kUpdateBbox>;
+                    }
+                case Mesh::Attribute::Compression::QUANTIZED:
+                    switch (data_type)
+                    {
+                        // It's an implementation detail that after skipping transforms,
+                        // quantized values are stored on 32 bits. So we can't rely on that
+                        // but we still can optimize those most common cases, because we
+                        // still know what happens.
+                        case draco::DataType::DT_INT32:
+                            return get_copy_quantized_attribute_values_fn<int32_t, kUpdateBbox>(
+                                attribute.quantization_bits);
+                        case draco::DataType::DT_UINT32:
+                            return get_copy_quantized_attribute_values_fn<uint32_t, kUpdateBbox>(
+                                attribute.quantization_bits);
+                        default:
+                            return get_copy_quantized_attribute_values_fn<void, kUpdateBbox>(
+                                attribute.quantization_bits);
+                    }
+                case Mesh::Attribute::Compression::OCT_ENCODED:
+                    switch (data_type)
+                    {
+                        // Same as above, we optimize the most common cases.
+                        case draco::DataType::DT_INT32:
+                            return get_copy_octahedral_attribute_values_fn<int32_t>(
+                                attribute.quantization_bits);
+                        case draco::DataType::DT_UINT32:
+                            return get_copy_octahedral_attribute_values_fn<uint32_t>(
+                                attribute.quantization_bits);
+                        default:
+                            return get_copy_octahedral_attribute_values_fn<void>(
+                                attribute.quantization_bits);
+                    }
+                default:
+                    assert(false && "Unhandled case");
+                    return copy_attribute_values<kUpdateBbox>;
+            }
+        });
 
-    for (unsigned int i = 0; i < vertex_count; ++i)
-    {
-        auto attribute_value_index = attribute.draco->mapped_index(draco::PointIndex(i));
-        std::byte* dst = vertex_buffer + stride * i;
-        copy_func(attribute, component_count, attribute_value_index, dst, bbox);
-    }
-
+    lm::bbox3 bbox = lm::bbox3::invalid();
+    copy_func(attribute, component_count, vertex_buffer, vertex_count, stride, bbox);
     return bbox;
 }
 
@@ -390,7 +574,7 @@ std::optional<hrz::blobs::BlobHandle> add_indices_to_response(
         }
     }
 
-    return blob;
+    return {blob};
 }
 
 } // namespace
@@ -405,11 +589,11 @@ hrz_jobs::JobResult run(
 {
     HRZ_SCOPED_SAMPLE("decompress draco mesh");
 
-    auto compressed_mesh_data = compressed_mesh.get_data();
+    const auto compressed_mesh_data = compressed_mesh.get_data();
     draco::DecoderBuffer buffer;
     buffer.Init((const char*)compressed_mesh_data.data(), compressed_mesh_data.size());
 
-    auto geometry_type = draco::Decoder::GetEncodedGeometryType(&buffer);
+    const auto geometry_type = draco::Decoder::GetEncodedGeometryType(&buffer);
 
     if (!geometry_type.ok())
     {
@@ -429,7 +613,7 @@ hrz_jobs::JobResult run(
     decoder.SetSkipAttributeTransform(draco::GeometryAttribute::NORMAL);
     decoder.SetSkipAttributeTransform(draco::GeometryAttribute::TEX_COORD);
     // Colours are usually already in RGBA8 format, which is optimal.
-    auto mesh_or_error = decoder.DecodeMeshFromBuffer(&buffer);
+    const auto mesh_or_error = decoder.DecodeMeshFromBuffer(&buffer);
 
     if (!mesh_or_error.ok())
     {
@@ -467,7 +651,7 @@ hrz_jobs::JobResult run(
             placed_attributes[i] = true;
             current_offset = attribute_i.offset + attribute_i.size;
 
-            size_t to_next_4 = hrz::align_up_po2<size_t>(current_offset, 4) - current_offset;
+            const size_t to_next_4 = hrz::align_up_po2<size_t>(current_offset, 4) - current_offset;
 
             // Try to squeeze a small attribute in the leftover space.
             for (unsigned int j = 0; j < attributes.size(); ++j)
@@ -486,7 +670,7 @@ hrz_jobs::JobResult run(
         vertex_stride = hrz::align_up_po2<size_t>(current_offset, 4);
     }
 
-    size_t total_buffer_size = vertex_stride * vertex_count;
+    const size_t total_buffer_size = vertex_stride * vertex_count;
 
     auto vertex_data_blob =
         hrz::blobs::allocate_blob_sync(context.get_blob_allocator(), total_buffer_size);
@@ -500,7 +684,7 @@ hrz_jobs::JobResult run(
     hrz::blobs::register_owner(
         context.get_blob_allocator(), vertex_data_blob.value(), context.get_resource_owner());
 
-    draco::BoundingBox bounding_box = make_empty_bounding_box();
+    lm::bbox3 bounding_box = lm::bbox3::invalid();
 
     {
         auto vertex_buffer = vertex_data_blob->get_mutable_data();
@@ -508,7 +692,7 @@ hrz_jobs::JobResult run(
         for (const auto& attribute : attributes)
         {
             std::byte* dst = vertex_buffer.data() + attribute.offset;
-            auto attribute_bbox =
+            const auto attribute_bbox =
                 add_attribute_to_response(attribute, vertex_count, dst, vertex_stride);
 
             if (attribute.draco->attribute_type() == draco::GeometryAttribute::Type::POSITION)
@@ -576,12 +760,7 @@ hrz_jobs::JobResult run(
         response.attributes.push_back(response_attribute);
     }
 
-    response.bounding_box.min.x = bounding_box.GetMinPoint()[0];
-    response.bounding_box.min.y = bounding_box.GetMinPoint()[1];
-    response.bounding_box.min.z = bounding_box.GetMinPoint()[2];
-    response.bounding_box.max.x = bounding_box.GetMaxPoint()[0];
-    response.bounding_box.max.y = bounding_box.GetMaxPoint()[1];
-    response.bounding_box.max.z = bounding_box.GetMaxPoint()[2];
+    response.bounding_box = bounding_box;
 
     return hrz_jobs::JobResult::SUCCESS;
 }

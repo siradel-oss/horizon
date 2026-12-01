@@ -87,8 +87,6 @@ GLenum to_gl(PrimitiveType p);
 
 GLint format_components(VertexFormat format);
 GLenum format_type(VertexFormat format);
-bool format_normalized(VertexFormat format);
-bool format_integer(VertexFormat format);
 
 size_t format_format(TextureFormat format);
 size_t format_type(TextureFormat format);
@@ -110,7 +108,7 @@ GLenum to_gl(my::DepthState::Compare func);
 GLenum to_gl(my::StencilState::Compare func);
 GLenum to_gl(my::StencilState::Op op);
 
-inline GLenum to_gl(bool b)
+inline GLboolean to_gl(bool b)
 {
     return b ? GL_TRUE : GL_FALSE;
 }

@@ -197,17 +197,11 @@ void BakedModel::build_primitive(
         {
             if (materials[i] && material_primitives[i])
             {
-                for (const auto& stream : materials[i]->get_streams(*material_primitives[i], i))
-                {
-                    streams.push_back(stream);
-                }
+                streams.push_back(materials[i]->get_stream(*material_primitives[i], i));
             }
             else
             {
-                for (const auto& stream : ModelMaterial::get_default_streams(sr, i))
-                {
-                    streams.push_back(stream);
-                }
+                streams.push_back(ModelMaterial::get_default_stream(sr, i));
             }
         }
 
@@ -292,30 +286,15 @@ void BakedModel::update_primitive_draw(
 
         if (material_primitives[i])
         {
-            draw_ubo_data->materials[i].uv_compression = material_primitives[i]->uv_compression;
-            has_unlit_material |= material_primitives[i]->unlit;
-        }
-        else
-        {
-            draw_ubo_data->materials[i].uv_compression.type = DracoCompressionType::None;
-        }
-    }
-
-    draw_ubo_data->geometry.position_compression = geometry_primitive.position_compression;
-    draw_ubo_data->geometry.normal_compression = geometry_primitive.normal_compression;
-
-    draw_ubo_data->geometry.lighting_enabled =
-        _primitive_draw_prps->lighting.lighting_enabled && (!has_unlit_material);
-    draw_ubo_data->geometry.receive_shadows = _primitive_draw_prps->lighting.receive_shadows;
-
-    for (int i = 0; i < MaterialCount; ++i)
-    {
-        if (material_primitives[i])
-        {
             draw_ubo_data->materials[i].alpha_mode = (uint32_t)material_primitives[i]->alpha_mode;
             draw_ubo_data->materials[i].alpha_cutoff = material_primitives[i]->alpha_cutoff;
             draw_ubo_data->materials[i].material_color = material_primitives[i]->color;
             draw_ubo_data->materials[i].use_data_texture = material_primitives[i]->is_data_texture;
+            draw_ubo_data->materials[i].texture_transform =
+                material_primitives[i]->texture_transform
+                * lm::translation(material_primitives[i]->uv_compression.offset.xy)
+                * lm::scaling(material_primitives[i]->uv_compression.scale.xy);
+            has_unlit_material |= material_primitives[i]->unlit;
         }
         else
         {
@@ -323,8 +302,18 @@ void BakedModel::update_primitive_draw(
             draw_ubo_data->materials[i].alpha_mode = (uint32_t)ModelDescriptor::AlphaMode::Opaque;
             draw_ubo_data->materials[i].alpha_cutoff = 0.5F;
             draw_ubo_data->materials[i].use_data_texture = false;
+            draw_ubo_data->materials[i].texture_transform = GlslStd140Mat3(lm::mat3::identity());
         }
     }
+
+    draw_ubo_data->geometry.position_compression = geometry_primitive.position_compression;
+    // The offset is applied in double precision through the primitive origin instead.
+    draw_ubo_data->geometry.position_compression.offset = lm::vec3(0.0F);
+    draw_ubo_data->geometry.normal_compression = geometry_primitive.normal_compression;
+
+    draw_ubo_data->geometry.lighting_enabled =
+        _primitive_draw_prps->lighting.lighting_enabled && (!has_unlit_material);
+    draw_ubo_data->geometry.receive_shadows = _primitive_draw_prps->lighting.receive_shadows;
 
     for (int i = 0; i < MaterialCount; ++i)
     {
@@ -353,14 +342,6 @@ void BakedModel::update_primitive_draw(
 
     primitive.renderable.primitive_data.is_transparent =
         draw_ubo_data->materials[0].alpha_mode == (uint32_t)ModelDescriptor::AlphaMode::Blend;
-
-    // For now the only thing that influences the shader collection used is the
-    // geometry for the batched models (select on whether we have float batch
-    // ids or not). In the future this may change if we have more complex
-    // materials.
-    //      -slerouzic, 2022-09-07
-    primitive.renderable.primitive_data.shaders_collection =
-        geometry->select_shader_collection(primitive_index);
 }
 
 void BakedModel::build_pre_bake_nodes(ModelPrototype* proto)
@@ -501,7 +482,10 @@ void BakedModel::update_primitive_transform(
     // This is used to make calculations in camera-centered coordinates
     // in the vertex shader, so as to minimise precision loss due to
     // large values.
-    const lm::dvec3 position = world_transform.w.xyz;
+    const lm::dvec3 position =
+        (world_transform
+         * lm::dvec4(lm::dvec3(geometry_primitive.position_compression.offset), 1.0))
+            .xyz;
     hrz::split_double(
         position.x, transform_ubo_data->origin_low.x, transform_ubo_data->origin_high.x);
     hrz::split_double(
@@ -913,11 +897,11 @@ RenderRequest BakedModel::work_gpu(ModelPrototype* proto, SharedResources* sr, R
 
 void BakedModel::assign_shaders(SharedResources* sr)
 {
-    _render_data.shaders_collections[0].visual_opaque = sr->single_opaque_shader;
-    _render_data.shaders_collections[0].visual_transparent = sr->single_transparent_shader;
-    _render_data.shaders_collections[0].depth = sr->single_depth_shader;
-    _render_data.shaders_collections[0].picking = sr->single_picking_shader;
-    _render_data.shaders_collections[0].selection = sr->single_selection_shader;
+    _render_data.shaders_collection.visual_opaque = sr->single_opaque_shader;
+    _render_data.shaders_collection.visual_transparent = sr->single_transparent_shader;
+    _render_data.shaders_collection.depth = sr->single_depth_shader;
+    _render_data.shaders_collection.picking = sr->single_picking_shader;
+    _render_data.shaders_collection.selection = sr->single_selection_shader;
 }
 
 void BakedModel::inner_draw(
@@ -1006,11 +990,11 @@ void ImpostorBakingBakedModel::destroy(ModelPrototype* proto)
 
 void ImpostorBakingBakedModel::assign_shaders(SharedResources* sr)
 {
-    _render_data.shaders_collections[0].visual_opaque = sr->impostor_baking_shader;
-    _render_data.shaders_collections[0].visual_transparent = sr->impostor_baking_shader;
-    _render_data.shaders_collections[0].depth = my::ResourceHandle::null();
-    _render_data.shaders_collections[0].picking = my::ResourceHandle::null();
-    _render_data.shaders_collections[0].selection = my::ResourceHandle::null();
+    _render_data.shaders_collection.visual_opaque = sr->impostor_baking_shader;
+    _render_data.shaders_collection.visual_transparent = sr->impostor_baking_shader;
+    _render_data.shaders_collection.depth = my::ResourceHandle::null();
+    _render_data.shaders_collection.picking = my::ResourceHandle::null();
+    _render_data.shaders_collection.selection = my::ResourceHandle::null();
 }
 
 void ImpostorBakingBakedModel::update_impostor_baking_matrices(
@@ -1068,9 +1052,9 @@ void ImpostorBakingBakedModel::inner_draw(
         RenderablePrimitive::PrimitiveRenderData render_data = prim.renderable.primitive_data;
         render_data.mesh = &_render_data;
 
-        bool is_transparent = render_data.is_transparent || render_data.mesh->is_transparent;
-        const auto& shaders = render_data.mesh->shaders_collections[render_data.shaders_collection];
-        my::ResourceHandle shader =
+        const bool is_transparent = render_data.is_transparent || render_data.mesh->is_transparent;
+        const auto& shaders = render_data.mesh->shaders_collection;
+        const my::ResourceHandle shader =
             is_transparent ? shaders.visual_transparent : shaders.visual_opaque;
 
         RenderablePrimitive::render_callback(shader, render->my, render->rb, &render_data);
@@ -1088,11 +1072,11 @@ InstancedBakedModel::InstancedBakedModel(
 
 void InstancedBakedModel::assign_shaders(SharedResources* sr)
 {
-    _render_data.shaders_collections[0].visual_opaque = sr->instanced_opaque_shader;
-    _render_data.shaders_collections[0].visual_transparent = sr->instanced_transparent_shader;
-    _render_data.shaders_collections[0].depth = sr->instanced_depth_shader;
-    _render_data.shaders_collections[0].picking = sr->instanced_picking_shader;
-    _render_data.shaders_collections[0].selection = sr->instanced_selection_shader;
+    _render_data.shaders_collection.visual_opaque = sr->instanced_opaque_shader;
+    _render_data.shaders_collection.visual_transparent = sr->instanced_transparent_shader;
+    _render_data.shaders_collection.depth = sr->instanced_depth_shader;
+    _render_data.shaders_collection.picking = sr->instanced_picking_shader;
+    _render_data.shaders_collection.selection = sr->instanced_selection_shader;
 }
 
 void InstancedBakedModel::inner_draw(
@@ -1159,18 +1143,11 @@ void BatchedBakedModel::inner_draw(
 
 void BatchedBakedModel::assign_shaders(SharedResources* sr)
 {
-    _render_data.shaders_collections[0].visual_opaque = sr->b3dm_opaque_shader;
-    _render_data.shaders_collections[0].visual_transparent = sr->b3dm_transparent_shader;
-    _render_data.shaders_collections[0].depth = sr->b3dm_depth_shader;
-    _render_data.shaders_collections[0].picking = sr->b3dm_picking_shader;
-    _render_data.shaders_collections[0].selection = sr->b3dm_selection_shader;
-
-    _render_data.shaders_collections[1].visual_opaque = sr->b3dm_opaque_float_batch_ids_shader;
-    _render_data.shaders_collections[1].visual_transparent =
-        sr->b3dm_transparent_float_batch_ids_shader;
-    _render_data.shaders_collections[1].depth = sr->b3dm_depth_float_batch_ids_shader;
-    _render_data.shaders_collections[1].picking = sr->b3dm_picking_float_batch_ids_shader;
-    _render_data.shaders_collections[1].selection = sr->b3dm_selection_float_batch_ids_shader;
+    _render_data.shaders_collection.visual_opaque = sr->b3dm_opaque_shader;
+    _render_data.shaders_collection.visual_transparent = sr->b3dm_transparent_shader;
+    _render_data.shaders_collection.depth = sr->b3dm_depth_shader;
+    _render_data.shaders_collection.picking = sr->b3dm_picking_shader;
+    _render_data.shaders_collection.selection = sr->b3dm_selection_shader;
 }
 
 BatchedBakedModelH create_baked_model(

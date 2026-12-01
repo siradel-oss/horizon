@@ -76,8 +76,8 @@ void main()
 
     vec3 floor_normal = normalize(hrz_tile.center_high.xyz + hrz_tile.center_low.xyz);
 
-    vec3 normal0 = octahedral_decompress_normal(i_normal0);
-    vec3 normal1 = octahedral_decompress_normal(i_normal1);
+    vec3 normal0 = octahedral_decode_packed16(i_normal0);
+    vec3 normal1 = octahedral_decode_packed16(i_normal1);
 
     // We first compute an orthonormal basis for the cylinder in world space
     vec3 z_cyl = normal0;

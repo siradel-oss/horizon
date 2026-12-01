@@ -246,7 +246,7 @@ struct TileGeometry
 
     std::vector<hrz::vector_data::FeatureIdHash> feature_ids; // Per instance.
     std::vector<lm::vec3> positions;                          // Per instance.
-    std::vector<lm::usvec4> normals;                          // Per instance.
+    std::vector<lm::vec3> normals;                            // 2 per instance.
     std::vector<lm::vec3> scales;                             // Per instance.
     std::vector<uint32_t> object_ids;                         // Per instance.
     std::vector<lm::ubvec4> colors;                           // Per instance
@@ -1315,9 +1315,9 @@ private:
         auto tile_coords_str = fmt::to_string(tile->coords);
 
         TileGeometry& geometry = tile->geometry;
-        uint32_t feature_id_count = geometry.feature_ids.size();
-        uint32_t instance_count = geometry.positions.size();
-        uint32_t color_count = geometry.colors.size();
+        const uint32_t feature_id_count = geometry.feature_ids.size();
+        const uint32_t instance_count = geometry.positions.size();
+        const uint32_t color_count = geometry.colors.size();
 
         assert(feature_id_count == instance_count);
         assert(instance_count == color_count || color_count == 1);
@@ -1325,9 +1325,9 @@ private:
 
         if (instance_count > 0)
         {
-            double base_transform_det =
+            const double base_transform_det =
                 lm::determinant(cfg->frame * lm::scaling(cfg->default_scale));
-            my::CullModifier cull_modifier =
+            const my::CullModifier cull_modifier =
                 (base_transform_det < 0) ? my::CullModifier::Swap : my::CullModifier::DontChange;
 
             hrz::model::InstanceGroupData group_data;
@@ -1335,16 +1335,11 @@ private:
             group_data.transform = lm::translation(geometry.origin);
             group_data.cull_modifier = cull_modifier;
             group_data.positions = {(lm::vec3*)&geometry.positions[0], geometry.positions.size()};
-            group_data.compressed_normals = {
-                (lm::usvec4*)&geometry.normals[0], geometry.normals.size()
-            };
+            group_data.normals = {&geometry.normals[0], geometry.normals.size()};
             group_data.scales = {(lm::vec3*)&geometry.scales[0], geometry.scales.size()};
             group_data.colors = {(lm::ubvec4*)&geometry.colors[0], color_count};
             group_data.feature_id_per_instance = {&geometry.feature_ids[0], feature_id_count};
             group_data.object_ids = {&geometry.object_ids[0], feature_id_count};
-            group_data.position_compression.type = hrz::model::DracoCompressionType::None;
-            group_data.normal_compression.type = hrz::model::DracoCompressionType::OctEncoded;
-            group_data.normal_compression.quantization_scale = lm::vec3(2.0F / 65535.0F);
 
             tile->instance_group = hrz::model::create_instance_group(
                 cfg->model_prototype, tile->object_ref, tile->feature_ref, 0, group_data);

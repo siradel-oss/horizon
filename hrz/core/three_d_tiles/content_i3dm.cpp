@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "hrz/common/profiling.h"
+#include "hrz/common/vertex_utils.h"
 #include "hrz/core/jobs/jobs_tickets.h"
 #include "hrz/core/jobs/three_d_tiles_jobs_params.h"
 #include "hrz/core/loading_priorities.h"
@@ -120,13 +121,24 @@ bool ThreeDTile::I3dmContent::decode_i3dm_feature_table(
         // positions in single precision on the GPU (see the POSITION case above).
         subtile->rtc_transform =
             subtile->rtc_transform * lm::translation(lm::dvec3(quantized_volume_offset.value()));
-        content._quantized_volume_scale = quantized_volume_scale.value();
 
-        if (!parser.copy_data(
-                "POSITION_QUANTIZED", content._instances_length, content._position_quantized_data))
+        const auto scale = quantized_volume_scale.value() / 65535.0F;
+
+        const auto compressed_positions_opt =
+            parser.get_data_span<lm::usvec3>("POSITION_QUANTIZED", content._instances_length);
+        if (!compressed_positions_opt.has_value())
         {
             HRZ_LOG_ERROR("Could not get POSITION_QUANTIZED data from feature table");
             return false;
+        }
+
+        const auto compressed_positions = compressed_positions_opt.value();
+
+        content._position_data.resize(content._instances_length);
+        for (uint32_t i = 0; i < content._instances_length; ++i)
+        {
+            const auto& compressed = compressed_positions[i];
+            content._position_data[i] = lm::vec3(lm::dvec3(compressed) * scale);
         }
     }
     else
@@ -180,12 +192,18 @@ bool ThreeDTile::I3dmContent::decode_i3dm_feature_table(
         const auto normal_up_oct32p_data = normal_up_oct32p_data_opt.value();
         const auto normal_right_oct32p_data = normal_right_oct32p_data_opt.value();
 
+        static const auto decompress_normal = [](const lm::usvec2& oct32p) -> lm::vec3
+        {
+            const uint32_t packed = (oct32p.x & 0xffff) | ((oct32p.y & 0xffff) << 16);
+            return hrz::octahedral_decompress_normal(packed);
+        };
+
         // We interleave the normals
-        content._normal_oct32p_data.resize(content._instances_length);
+        content._normal_data.resize(2 * content._instances_length);
         for (uint32_t i = 0; i < content._instances_length; ++i)
         {
-            content._normal_oct32p_data[i].xy = normal_right_oct32p_data[i];
-            content._normal_oct32p_data[i].zw = normal_up_oct32p_data[i];
+            content._normal_data[2 * i + 0] = decompress_normal(normal_right_oct32p_data[i]);
+            content._normal_data[2 * i + 1] = decompress_normal(normal_up_oct32p_data[i]);
         }
     }
 
@@ -483,10 +501,6 @@ void ThreeDTile::I3dmContent::create_instance_group(
         _model = {hrz::model::create_baked_model(_prototype, *_geometry, *_material)};
     }
 
-    const bool use_compressed_normals = !_normal_oct32p_data.empty() && _normal_data.empty();
-    const bool use_compressed_positions =
-        !_position_quantized_data.empty() && _position_data.empty();
-
     hrz::model::InstanceGroupData group_data;
     group_data.use_enu_orientation = _use_east_north_up_orientation;
     group_data.transform = tile.base_transform * subtile.rtc_transform;
@@ -496,33 +510,8 @@ void ThreeDTile::I3dmContent::create_instance_group(
     group_data.object_ids = _batch_id_data;
     group_data.feature_id_per_object =
         subtile.batches_to_feature_ids.hashes().get_data().unsafe_as_span();
-
-    if (use_compressed_positions)
-    {
-        group_data.compressed_positions = _position_quantized_data;
-        group_data.position_compression.type = hrz::model::DracoCompressionType::Quantized;
-        // The quantized volume offset is already in the group transform.
-        group_data.position_compression.quantization_mins = lm::vec3(0.0F);
-        group_data.position_compression.quantization_scale =
-            lm::vec3(_quantized_volume_scale) / 65535.0F;
-    }
-    else
-    {
-        group_data.positions = _position_data;
-        group_data.position_compression.type = hrz::model::DracoCompressionType::None;
-    }
-
-    if (use_compressed_normals)
-    {
-        group_data.compressed_normals = _normal_oct32p_data;
-        group_data.normal_compression.type = hrz::model::DracoCompressionType::OctEncoded;
-        group_data.normal_compression.quantization_scale = lm::vec3(2.0F / 65535.0F);
-    }
-    else
-    {
-        group_data.normals = _normal_data;
-        group_data.normal_compression.type = hrz::model::DracoCompressionType::None;
-    }
+    group_data.positions = _position_data;
+    group_data.normals = _normal_data;
 
     _instance_group = hrz::model::create_instance_group(
         _prototype, _object_reference, _feature_reference, subtile.batch_id_offset, group_data);
@@ -532,12 +521,8 @@ void ThreeDTile::I3dmContent::create_instance_group(
 
     _position_data.clear();
     _position_data.shrink_to_fit();
-    _position_quantized_data.clear();
-    _position_quantized_data.shrink_to_fit();
     _normal_data.clear();
     _normal_data.shrink_to_fit();
-    _normal_oct32p_data.clear();
-    _normal_oct32p_data.shrink_to_fit();
     _scale_data.clear();
     _scale_data.shrink_to_fit();
 
@@ -687,12 +672,8 @@ void ThreeDTile::I3dmContent::unload(
 
     _position_data.clear();
     _position_data.shrink_to_fit();
-    _position_quantized_data.clear();
-    _position_quantized_data.shrink_to_fit();
     _normal_data.clear();
     _normal_data.shrink_to_fit();
-    _normal_oct32p_data.clear();
-    _normal_oct32p_data.shrink_to_fit();
     _scale_data.clear();
     _scale_data.shrink_to_fit();
     _batch_id_data.clear();

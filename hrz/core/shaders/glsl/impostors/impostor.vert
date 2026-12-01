@@ -77,8 +77,8 @@ void main()
 
     v_color = srgb_to_linear(i_color);
 
-    vec3 right = octahedral_decompress_normal(i_impostor_orientation.x);
-    vec3 up = octahedral_decompress_normal(i_impostor_orientation.y);
+    vec3 right = octahedral_decode_packed16(i_impostor_orientation.x);
+    vec3 up = octahedral_decode_packed16(i_impostor_orientation.y);
     vec3 forward = normalize(cross(right, up));
 
     mat3 world_to_impostor = mat3(right, up, forward);

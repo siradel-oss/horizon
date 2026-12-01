@@ -65,15 +65,9 @@ static void fetch_single_shaders(const Render* render, SharedResources* sr)
 static void collect_single_shaders(hrz::GpuResourceContext* rc)
 {
     my::IndexName attribs[] = {
-        {PositionStreamIndex, "i_position"},
-        {CompressedPositionStreamIndex, "i_compressed_position"},
-        {NormalStreamIndex, "i_normal"},
-        {CompressedNormalStreamIndex, "i_compressed_normal"},
-        {ColorStreamIndex, "i_color"},
-        {Uv0StreamIndex, "i_uv_0"},
-        {CompressedUv0StreamIndex, "i_compressed_uv_0"},
+        {PositionStreamIndex, "i_position"}, {NormalStreamIndex, "i_normal"},
+        {ColorStreamIndex, "i_color"},       {Uv0StreamIndex, "i_uv_0"},
         {Uv1StreamIndex, "i_uv_1"},
-        {CompressedUv1StreamIndex, "i_compressed_uv_1"},
     };
 
     static const my::IndexName ubos[] = {
@@ -192,15 +186,9 @@ static void fetch_impostor_shaders(const Render* render, SharedResources* sr)
 static void collect_impostor_shaders(hrz::GpuResourceContext* rc)
 {
     my::IndexName attribs[] = {
-        {PositionStreamIndex, "i_position"},
-        {CompressedPositionStreamIndex, "i_compressed_position"},
-        {NormalStreamIndex, "i_normal"},
-        {CompressedNormalStreamIndex, "i_compressed_normal"},
-        {ColorStreamIndex, "i_color"},
-        {Uv0StreamIndex, "i_uv_0"},
+        {PositionStreamIndex, "i_position"}, {NormalStreamIndex, "i_normal"},
+        {ColorStreamIndex, "i_color"},       {Uv0StreamIndex, "i_uv_0"},
         {Uv1StreamIndex, "i_uv_1"},
-        {CompressedUv0StreamIndex, "i_compressed_uv_0"},
-        {CompressedUv1StreamIndex, "i_compressed_uv_1"},
     };
 
     static const my::IndexName ubos[] = {
@@ -254,15 +242,9 @@ static void fetch_instanced_shaders(const Render* render, SharedResources* sr)
 static void collect_instanced_shaders(hrz::GpuResourceContext* rc)
 {
     my::IndexName attribs[] = {
-        {PositionStreamIndex, "i_position"},
-        {CompressedPositionStreamIndex, "i_compressed_position"},
-        {NormalStreamIndex, "i_normal"},
-        {CompressedNormalStreamIndex, "i_compressed_normal"},
-        {ColorStreamIndex, "i_color"},
-        {Uv0StreamIndex, "i_uv_0"},
-        {CompressedUv0StreamIndex, "i_compressed_uv_0"},
+        {PositionStreamIndex, "i_position"}, {NormalStreamIndex, "i_normal"},
+        {ColorStreamIndex, "i_color"},       {Uv0StreamIndex, "i_uv_0"},
         {Uv1StreamIndex, "i_uv_1"},
-        {CompressedUv1StreamIndex, "i_compressed_uv_1"},
     };
 
     static const my::IndexName ubos[] = {
@@ -286,9 +268,6 @@ static void collect_instanced_shaders(hrz::GpuResourceContext* rc)
     samplers_visual.push_back({Material0Sampler, "hrz_material_texture_0"});
     samplers_visual.push_back({Material1Sampler, "hrz_material_texture_1"});
     samplers_visual.push_back({Instanced_PositionSampler, "u_instance_position"});
-    samplers_visual.push_back(
-        {Instanced_CompressedPositionSampler, "u_instance_compressed_position"});
-    samplers_visual.push_back({Instanced_NormalSampler, "u_instance_normal"});
     samplers_visual.push_back({Instanced_CompressedNormalSampler, "u_instance_compressed_normal"});
     samplers_visual.push_back({Instanced_ScaleSampler, "u_instance_scale"});
     samplers_visual.push_back({Instanced_ColorSampler, "u_instance_color"});
@@ -319,8 +298,6 @@ static void collect_instanced_shaders(hrz::GpuResourceContext* rc)
         {Material0Sampler, "hrz_material_texture_0"},
         {Material1Sampler, "hrz_material_texture_1"},
         {Instanced_PositionSampler, "u_instance_position"},
-        {Instanced_CompressedPositionSampler, "u_instance_compressed_position"},
-        {Instanced_NormalSampler, "u_instance_normal"},
         {Instanced_CompressedNormalSampler, "u_instance_compressed_normal"},
         {Instanced_ScaleSampler, "u_instance_scale"},
         {Instanced_ColorSampler, "u_instance_color"},
@@ -331,8 +308,6 @@ static void collect_instanced_shaders(hrz::GpuResourceContext* rc)
         {Material0Sampler, "hrz_material_texture_0"},
         {Material1Sampler, "hrz_material_texture_1"},
         {Instanced_PositionSampler, "u_instance_position"},
-        {Instanced_CompressedPositionSampler, "u_instance_compressed_position"},
-        {Instanced_NormalSampler, "u_instance_normal"},
         {Instanced_CompressedNormalSampler, "u_instance_compressed_normal"},
         {Instanced_ScaleSampler, "u_instance_scale"},
         {Instanced_ColorSampler, "u_instance_color"},
@@ -342,8 +317,6 @@ static void collect_instanced_shaders(hrz::GpuResourceContext* rc)
         {Material0Sampler, "hrz_material_texture_0"},
         {Material1Sampler, "hrz_material_texture_1"},
         {Instanced_PositionSampler, "u_instance_position"},
-        {Instanced_CompressedPositionSampler, "u_instance_compressed_position"},
-        {Instanced_NormalSampler, "u_instance_normal"},
         {Instanced_CompressedNormalSampler, "u_instance_compressed_normal"},
         {Instanced_ScaleSampler, "u_instance_scale"},
         {Instanced_ColorSampler, "u_instance_color"},
@@ -422,32 +395,14 @@ static void fetch_batched_shaders(const Render* render, SharedResources* sr)
     sr->b3dm_selection_shader =
         render->rc->retrieve_shader(hrz_shaders::ThreeDTilesB3dm_selection_name);
     sr->b3dm_depth_shader = render->rc->retrieve_shader(hrz_shaders::ThreeDTilesB3dm_depth_name);
-
-    sr->b3dm_opaque_float_batch_ids_shader =
-        render->rc->retrieve_shader(hrz_shaders::ThreeDTilesB3dmFloatBatchIds_name);
-    sr->b3dm_transparent_float_batch_ids_shader =
-        render->rc->retrieve_shader("ThreeDTilesB3dmFloatBatchIds_transparent");
-    sr->b3dm_picking_float_batch_ids_shader =
-        render->rc->retrieve_shader(hrz_shaders::ThreeDTilesB3dmFloatBatchIds_picking_name);
-    sr->b3dm_selection_float_batch_ids_shader =
-        render->rc->retrieve_shader(hrz_shaders::ThreeDTilesB3dmFloatBatchIds_selection_name);
-    sr->b3dm_depth_float_batch_ids_shader =
-        render->rc->retrieve_shader(hrz_shaders::ThreeDTilesB3dmFloatBatchIds_depth_name);
 }
 
 static void collect_batched_shaders(hrz::GpuResourceContext* rc)
 {
     my::IndexName attribs[] = {
-        {PositionStreamIndex, "i_position"},
-        {CompressedPositionStreamIndex, "i_compressed_position"},
-        {NormalStreamIndex, "i_normal"},
-        {CompressedNormalStreamIndex, "i_compressed_normal"},
-        {ColorStreamIndex, "i_color"},
-        {Uv0StreamIndex, "i_uv_0"},
-        {CompressedUv0StreamIndex, "i_compressed_uv_0"},
-        {Uv1StreamIndex, "i_uv_1"},
-        {CompressedUv1StreamIndex, "i_compressed_uv_1"},
-        {B3dm_BatchIdStreamIndex, "i_batch_id"}
+        {PositionStreamIndex, "i_position"}, {NormalStreamIndex, "i_normal"},
+        {ColorStreamIndex, "i_color"},       {Uv0StreamIndex, "i_uv_0"},
+        {Uv1StreamIndex, "i_uv_1"},          {B3dm_BatchIdStreamIndex, "i_batch_id"}
     };
 
     static const my::IndexName ubos[] = {
@@ -547,15 +502,6 @@ static void collect_batched_shaders(hrz::GpuResourceContext* rc)
     res.initial_state.color_blend.enable = false;
     auto b3dm_opaque_shader = rc->alloc(&res, hrz::monitoring::systems::Models);
 
-    my::ShaderResource res_f = res;
-    res_f.name = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_name;
-    res_f.vertex_source_len = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_vert_len;
-    res_f.vertex_source = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_vert;
-    res_f.fragment_source_len = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_frag_len;
-    res_f.fragment_source = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_frag;
-    res_f.initial_state.rasterization.cull_mode = my::RasterizationState::Back;
-    auto b3dm_opaque_float_batch_ids_shader = rc->alloc(&res_f, hrz::monitoring::systems::Models);
-
     my::ShaderDerivativeResource res_d(b3dm_opaque_shader, res, "ThreeDTilesB3dm_transparent");
     res_d.initial_state.color_blend.enable = true;
     res_d.initial_state.color_blend.color.src = my::ColorBlendState::One;
@@ -563,15 +509,6 @@ static void collect_batched_shaders(hrz::GpuResourceContext* rc)
     res_d.initial_state.color_blend.alpha.src = my::ColorBlendState::One;
     res_d.initial_state.color_blend.alpha.dst = my::ColorBlendState::OneMinusSrcAlpha;
     rc->alloc(&res_d, hrz::monitoring::systems::Models);
-
-    my::ShaderDerivativeResource res_f_d(
-        b3dm_opaque_float_batch_ids_shader, res_f, "ThreeDTilesB3dmFloatBatchIds_transparent");
-    res_f_d.initial_state.color_blend.enable = true;
-    res_f_d.initial_state.color_blend.color.src = my::ColorBlendState::One;
-    res_f_d.initial_state.color_blend.color.dst = my::ColorBlendState::OneMinusSrcAlpha;
-    res_f_d.initial_state.color_blend.alpha.src = my::ColorBlendState::One;
-    res_f_d.initial_state.color_blend.alpha.dst = my::ColorBlendState::OneMinusSrcAlpha;
-    rc->alloc(&res_f_d, hrz::monitoring::systems::Models);
 
     const char* picking_color_outputs[] = {"o_object_reference", "o_depth_value"};
 
@@ -585,14 +522,6 @@ static void collect_batched_shaders(hrz::GpuResourceContext* rc)
     res.initial_state.color_blend.enable = false;
     rc->alloc(&res, hrz::monitoring::systems::Models);
 
-    res_f = res;
-    res_f.name = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_picking_name;
-    res_f.vertex_source_len = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_picking_vert_len;
-    res_f.vertex_source = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_picking_vert;
-    res_f.fragment_source_len = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_picking_frag_len;
-    res_f.fragment_source = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_picking_frag;
-    rc->alloc(&res_f, hrz::monitoring::systems::Models);
-
     const char* selection_color_outputs[] = {"o_highlight"};
 
     res.name = hrz_shaders::ThreeDTilesB3dm_selection_name;
@@ -603,14 +532,6 @@ static void collect_batched_shaders(hrz::GpuResourceContext* rc)
     res.samplers = selection_samplers;
     res.outputs = selection_color_outputs;
     rc->alloc(&res, hrz::monitoring::systems::Models);
-
-    res_f = res;
-    res_f.name = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_selection_name;
-    res_f.vertex_source_len = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_selection_vert_len;
-    res_f.vertex_source = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_selection_vert;
-    res_f.fragment_source_len = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_selection_frag_len;
-    res_f.fragment_source = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_selection_frag;
-    rc->alloc(&res_f, hrz::monitoring::systems::Models);
 
     res.name = hrz_shaders::ThreeDTilesB3dm_depth_name;
     res.vertex_source_len = hrz_shaders::ThreeDTilesB3dm_depth_vert_len;
@@ -623,14 +544,6 @@ static void collect_batched_shaders(hrz::GpuResourceContext* rc)
     res.initial_state.rasterization.depth_bias_factor = 1.0F;
     res.initial_state.rasterization.depth_bias_units = 1.0F;
     rc->alloc(&res, hrz::monitoring::systems::Models);
-
-    res_f = res;
-    res_f.name = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_depth_name;
-    res_f.vertex_source_len = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_depth_vert_len;
-    res_f.vertex_source = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_depth_vert;
-    res_f.fragment_source_len = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_depth_frag_len;
-    res_f.fragment_source = hrz_shaders::ThreeDTilesB3dmFloatBatchIds_depth_frag;
-    rc->alloc(&res_f, hrz::monitoring::systems::Models);
 }
 
 static SharedResources* create_shared_resources_common(Render* render)
@@ -646,38 +559,23 @@ static SharedResources* create_shared_resources_common(Render* render)
 
     sr->fallback_position_vertex_buffer =
         _build_constant_vertex_array<lm::vec3>({0, 0, 0}, my::VertexFormat::Float32_3, render);
-    sr->fallback_compressed_position_vertex_buffer =
-        _build_constant_vertex_array<lm::uvec3>({0, 0, 0}, my::VertexFormat::UInt32_3, render);
     sr->fallback_normal_vertex_buffer =
         _build_constant_vertex_array<lm::vec3>({0, 0, 1}, my::VertexFormat::Float32_3, render);
-    sr->fallback_compressed_normal_vertex_buffer =
-        _build_constant_vertex_array<lm::uvec3>({0, 0, 1}, my::VertexFormat::UInt32_3, render);
     sr->fallback_color_vertex_buffer =
         _build_constant_vertex_array<lm::vec4>({1, 1, 1, 1}, my::VertexFormat::Float32_4, render);
     sr->fallback_uv_vertex_buffer =
         _build_constant_vertex_array<lm::vec2>({0, 0}, my::VertexFormat::Float32_2, render);
-    sr->fallback_compressed_uv_vertex_buffer =
-        _build_constant_vertex_array<lm::uvec2>({0, 0}, my::VertexFormat::UInt32_2, render);
     sr->fallback_batch_id_vertex_buffer =
-        _build_constant_vertex_array<lm::vec2>({0, 0}, my::VertexFormat::UInt8, render);
+        _build_constant_vertex_array<uint8_t>(0, my::VertexFormat::UInt8, render);
 
     sr->fallback_position_vertex_stream = _build_constant_vertex_stream(
         sr->fallback_position_vertex_buffer, my::VertexFormat::Float32_3, PositionStreamIndex);
-    sr->fallback_compressed_position_vertex_stream = _build_constant_vertex_stream(
-        sr->fallback_compressed_position_vertex_buffer, my::VertexFormat::UInt32_3,
-        CompressedPositionStreamIndex);
     sr->fallback_normal_vertex_stream = _build_constant_vertex_stream(
         sr->fallback_normal_vertex_buffer, my::VertexFormat::Float32_3, NormalStreamIndex);
-    sr->fallback_compressed_normal_vertex_stream = _build_constant_vertex_stream(
-        sr->fallback_compressed_normal_vertex_buffer, my::VertexFormat::UInt32_3,
-        CompressedNormalStreamIndex);
     sr->fallback_color_vertex_stream = _build_constant_vertex_stream(
         sr->fallback_color_vertex_buffer, my::VertexFormat::Float32_4, ColorStreamIndex);
     sr->fallback_uv_vertex_stream = _build_constant_vertex_stream(
         sr->fallback_uv_vertex_buffer, my::VertexFormat::Float32_2, Uv0StreamIndex);
-    sr->fallback_compressed_uv_vertex_stream = _build_constant_vertex_stream(
-        sr->fallback_compressed_uv_vertex_buffer, my::VertexFormat::UInt32_2,
-        CompressedUv0StreamIndex);
     sr->fallback_batch_id_vertex_stream = _build_constant_vertex_stream(
         sr->fallback_batch_id_vertex_buffer, my::VertexFormat::UInt8, B3dm_BatchIdStreamIndex);
 
@@ -781,12 +679,9 @@ SharedResources* create_shared_resources_batched(Render* render)
 void destroy_shared_resources(SharedResources* sr, Render* render)
 {
     render->rc->dealloc(sr->fallback_position_vertex_buffer);
-    render->rc->dealloc(sr->fallback_compressed_position_vertex_buffer);
     render->rc->dealloc(sr->fallback_normal_vertex_buffer);
-    render->rc->dealloc(sr->fallback_compressed_normal_vertex_buffer);
     render->rc->dealloc(sr->fallback_color_vertex_buffer);
     render->rc->dealloc(sr->fallback_uv_vertex_buffer);
-    render->rc->dealloc(sr->fallback_compressed_uv_vertex_buffer);
     render->rc->dealloc(sr->fallback_batch_id_vertex_buffer);
 
     render->rc->dealloc(sr->fallback_texture);

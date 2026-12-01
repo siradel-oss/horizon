@@ -184,13 +184,12 @@ hrz_jobs::JobResult run(
                 lm::mat4(geo_location_xform * local_rotation_matrix * input.frame);
             lm::vec3 position = lm::vec3(p - tile_center);
 
-            uint32_t normal_right = hrz::octahedral_compress_normal(global_rotation.x.xyz);
-            uint32_t normal_up = hrz::octahedral_compress_normal(global_rotation.y.xyz);
+            auto normal_right = global_rotation.x.xyz;
+            auto normal_up = global_rotation.y.xyz;
 
             geometry.positions.push_back(position);
-            geometry.normals.emplace_back(
-                normal_right & 0xffff, (normal_right >> 16) & 0xffff, normal_up & 0xffff,
-                (normal_up >> 16) & 0xffff);
+            geometry.normals.emplace_back(normal_right);
+            geometry.normals.emplace_back(normal_up);
             geometry.scales.emplace_back(scale);
             geometry.colors.push_back(color_srgb);
             geometry.object_ids.push_back(feature_index);

@@ -10,10 +10,12 @@ Because there are competing conventions for which axis is up, and how the axes a
 
 Some glTF extensions are supported:
 
-* [`KHR_draco_mesh_compression`](https://github.com/KhronosGroup/glTF/blob/master/extensions/2.0/Khronos/KHR_draco_mesh_compression/README.md) for meshes that are compressed using the [Draco](https://github.com/google/draco) library,
 * [`EXT_texture_webp`](https://github.com/KhronosGroup/glTF/blob/master/extensions/2.0/Vendor/EXT_texture_webp/README.md) for texture files encoded in the [WebP](https://developers.google.com/speed/webp) format,
+* [`KHR_draco_mesh_compression`](https://github.com/KhronosGroup/glTF/blob/master/extensions/2.0/Khronos/KHR_draco_mesh_compression/README.md) for meshes that are compressed using the [Draco](https://github.com/google/draco) library,
+* [`KHR_mesh_quantization`](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_mesh_quantization/README.md) for meshes that have quantized positions, normals, or UVs,
 * [`KHR_texture_basisu`](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_texture_basisu/README.md) for texture files encoded in the [KTX 2.0](https://registry.khronos.org/KTX/specs/2.0/ktxspec.v2.html) format with [Basis Universal](https://github.com/BinomialLLC/basis_universal) supercompressed data,
-* [`KHR_materials_variants`](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_variants) for defining multiple materials in a glTF asset, and switching between them at runtime,
+* [`KHR_texture_transform`](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_texture_transform/README.md) for applying transformations to texture coordinates,
+* [`KHR_materials_variants`](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_variants/README.md) for defining multiple materials in a glTF asset, and switching between them at runtime,
 * [`KHR_materials_unlit`](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_unlit/README.md) for disabling the shading of materials in a glTF asset.
 * [`SIRADEL_templated_image_url`](SIRADEL_templated_image_url.html) for referencing textures produced after the glTF asset has been produced using templated URLs,
 * [`SIRADEL_data_texture`](SIRADEL_data_texture.html) for displaying textures containing arbitrary scalar data using a user-defined palette.

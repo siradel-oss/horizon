@@ -30,5 +30,5 @@ void main()
     o_color = color;
 
     // Normal texture is RG8, so the encoded value should be converted from [-1;1] to [0;1]
-    o_normal = (vec3_to_octahedral_vec2(v_normal) + vec2(1.0)) / 2.0;
+    o_normal = (octahedral_encode(v_normal) + vec2(1.0)) / 2.0;
 }
