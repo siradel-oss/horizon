@@ -581,6 +581,8 @@ public:
                 tex.data = {};
                 tex.generate_mipmaps = false;
 
+                tex.layout_is_mutable = res.info.size_class == ResourceInfo::BackbufferRelative;
+
                 tex.is_render_graph_texture = true;
                 tex.name = res.name.c_str();
 

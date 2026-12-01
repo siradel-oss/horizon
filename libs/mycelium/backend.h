@@ -460,6 +460,7 @@ struct TextureResource : public Resource
     std::span<std::span<const std::byte>> data;
 
     bool generate_mipmaps = false;
+    bool layout_is_mutable = false;
     bool is_render_graph_texture = false;
     const char* name = nullptr;
 };

@@ -72,6 +72,7 @@ struct GLTexture
 {
     GLuint texture;
     TextureLayout layout;
+    bool layout_is_mutable;
     size_t size_bytes;
 };
 
@@ -184,6 +185,25 @@ static uint8_t draw_buffer_fingerprint(GLenum value)
         default: assert(!"Unhandled draw buffer value"); return 15;
     }
 }
+
+// Fills a region of a level of the texture bound to `target`.
+// `data` must hold at least the bytes of the region, laid out
+// with rows of `unpack_row_length` pixels and images of
+// `unpack_image_height` rows when these values are not zero.
+void update_bound_texture(
+    TextureLayout::Type type,
+    GLenum target,
+    TextureFormat format,
+    int level,
+    uint32_t x,
+    uint32_t y,
+    uint32_t z,
+    uint32_t w,
+    uint32_t h,
+    uint32_t d,
+    std::span<const std::byte> data,
+    uint32_t unpack_row_length = 0,
+    uint32_t unpack_image_height = 0);
 
 // The fingerprint is used to quickly check if we need a new call to
 // glDrawBuffers by encoding the binding informations in a 64 bits uint value.

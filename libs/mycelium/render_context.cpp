@@ -175,101 +175,42 @@ void GLInstance::update_texture(
     if (w == 0 || h == 0 || d == 0) return;
 
     const GLTexture* texture = _textures[get_resource_handle(texture_handle)];
-    if (texture)
+    if (!texture) return;
+
     {
+        auto sub_layout = texture->layout;
+        sub_layout.levels = 1;
+        sub_layout.width = w;
+        sub_layout.height = h;
+        sub_layout.depth = d;
+
+        if (data.size_bytes() < sub_layout.get_level_byte_size(0))
         {
-            auto sub_layout = texture->layout;
-            sub_layout.levels = 1;
-            sub_layout.width = w;
-            sub_layout.height = h;
-            sub_layout.depth = d;
-
-            if (data.size_bytes() < sub_layout.get_level_byte_size(0))
-            {
-                MY_LOG_ERROR(
-                    "update_texture: Not enough data provided: expected {}, got {}",
-                    sub_layout.get_level_byte_size(0), data.size_bytes());
-                return;
-            }
-        }
-
-        GLenum target = to_gl(texture->layout.type);
-        set_active_texture(0);
-        bind_texture(0, target, texture->texture);
-
-        uint32_t unpack_width = 0;
-        uint32_t unpack_height = 0;
-        if (data_layout == DataHasTargetTextureSize)
-        {
-            unpack_width = texture->layout.width;
-            unpack_height = texture->layout.height;
-        }
-
-        switch (texture->layout.type)
-        {
-            case TextureLayout::Type2D:
-            {
-                if (unpack_width > 0)
-                {
-                    glPixelStorei(GL_UNPACK_ROW_LENGTH, unpack_width);
-                }
-
-                if (is_format_compressed(format))
-                {
-                    glCompressedTexSubImage2D(
-                        target, level, x, y, w, h, format_internal(format), data.size_bytes(),
-                        data.data());
-                    GL_ERROR();
-                }
-                else
-                {
-                    glTexSubImage2D(
-                        target, level, x, y, w, h, format_format(format), format_type(format),
-                        data.data());
-                    GL_ERROR();
-                }
-
-                if (unpack_width > 0)
-                {
-                    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-                }
-                break;
-            }
-            case TextureLayout::Type3D:
-            case TextureLayout::Array:
-            {
-                if (unpack_width > 0 || unpack_height > 0)
-                {
-                    glPixelStorei(GL_UNPACK_ROW_LENGTH, unpack_width);
-                    glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, unpack_height);
-                }
-
-                if (is_format_compressed(format))
-                {
-                    glCompressedTexSubImage3D(
-                        target, level, x, y, z, w, h, d, format_internal(format), data.size_bytes(),
-                        data.data());
-                    GL_ERROR();
-                }
-                else
-                {
-                    glTexSubImage3D(
-                        target, level, x, y, z, w, h, d, format_format(format), format_type(format),
-                        data.data());
-                    GL_ERROR();
-                }
-
-                if (unpack_width > 0 || unpack_height > 0)
-                {
-                    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-                    glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, 0);
-                }
-
-                break;
-            }
-            default: assert(!"Unhandled texture type");
+            MY_LOG_ERROR(
+                "update_texture: Not enough data provided: expected {}, got {}",
+                sub_layout.get_level_byte_size(0), data.size_bytes());
+            return;
         }
     }
+
+    GLenum target = to_gl(texture->layout.type);
+    set_active_texture(0);
+    bind_texture(0, target, texture->texture);
+
+    uint32_t unpack_row_length = 0;
+    uint32_t unpack_image_height = 0;
+    if (data_layout == DataHasTargetTextureSize)
+    {
+        unpack_row_length = texture->layout.width;
+        if (texture->layout.type != TextureLayout::Type2D)
+        {
+            unpack_image_height = texture->layout.height;
+        }
+    }
+
+    update_bound_texture(
+        texture->layout.type, target, format, level, x, y, z, w, h, d, data, unpack_row_length,
+        unpack_image_height);
 }
 
 void GLInstance::clear(std::span<const ClearTarget> values)

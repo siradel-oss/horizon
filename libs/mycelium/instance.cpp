@@ -671,12 +671,13 @@ size_t my::TextureLayout::get_level_byte_size(uint32_t level) const
             case TextureFormat::RGBA_PVRTC1_4BPP:
             case TextureFormat::SRGB_PVRTC1_4BPP:
             case TextureFormat::SRGBA_PVRTC1_4BPP:
-                return my_MAX(level_width, 8) * my_MAX(level_height, 8) / 2;
+                return my_MAX(level_width, 8) * my_MAX(level_height, 8) * level_depth / 2;
             default: assert(false && "Unhandled case"); break;
         }
 
-        return std::floor((level_width + 3) / 4) * std::floor((level_height + 3) / 4)
-            * std::floor((level_depth + 3) / 4) * block_byte_size;
+        // Blocks are 2D: each slice of a 3D or array texture
+        // holds its own blocks.
+        return (level_width + 3) / 4 * ((level_height + 3) / 4) * level_depth * block_byte_size;
     }
     else
     {

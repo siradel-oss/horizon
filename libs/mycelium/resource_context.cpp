@@ -15,6 +15,10 @@
 
 #include <string.h>
 
+#include <algorithm>
+#if MYCELIUM_GL_ES
+#    include <bit>
+#endif
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -697,6 +701,137 @@ static size_t alloc_image(
     return layout.get_level_internal_byte_size(level);
 }
 
+void update_bound_texture(
+    TextureLayout::Type type,
+    GLenum target,
+    TextureFormat format,
+    int level,
+    uint32_t x,
+    uint32_t y,
+    uint32_t z,
+    uint32_t w,
+    uint32_t h,
+    uint32_t d,
+    std::span<const std::byte> data,
+    uint32_t unpack_row_length,
+    uint32_t unpack_image_height)
+{
+    bool compressed = is_format_compressed(format);
+
+    // The size given to glCompressedTexSubImage* must be exactly
+    // the size of the region.
+    size_t compressed_size = 0;
+    if (compressed)
+    {
+        compressed_size = TextureLayout{type, format, w, h, d, 1}.get_level_byte_size(0);
+    }
+
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    if (unpack_row_length > 0)
+    {
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, unpack_row_length);
+    }
+    if (unpack_image_height > 0)
+    {
+        glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, unpack_image_height);
+    }
+    GL_ERROR();
+
+    switch (type)
+    {
+        case TextureLayout::Type2D:
+        {
+            if (compressed)
+            {
+                glCompressedTexSubImage2D(
+                    target, level, x, y, w, h, format_internal(format), compressed_size,
+                    data.data());
+            }
+            else
+            {
+                glTexSubImage2D(
+                    target, level, x, y, w, h, format_format(format), format_type(format),
+                    data.data());
+            }
+            GL_ERROR();
+            break;
+        }
+        case TextureLayout::Type3D:
+        case TextureLayout::Array:
+        {
+            if (compressed)
+            {
+                glCompressedTexSubImage3D(
+                    target, level, x, y, z, w, h, d, format_internal(format), compressed_size,
+                    data.data());
+            }
+            else
+            {
+                glTexSubImage3D(
+                    target, level, x, y, z, w, h, d, format_format(format), format_type(format),
+                    data.data());
+            }
+            GL_ERROR();
+            break;
+        }
+        default: assert(!"Unhandled texture type");
+    }
+
+    if (unpack_row_length > 0)
+    {
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    }
+    if (unpack_image_height > 0)
+    {
+        glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, 0);
+    }
+    GL_ERROR();
+}
+
+#if MYCELIUM_GL_ES
+// Whether a texture of this format can be created with glTexStorage*.
+// OpenGL 3.3 does not have it.
+// The extensions of ETC1 and PVRTC do not allow partial updates that
+// fill such a texture.
+static bool can_use_texture_storage(TextureFormat format)
+{
+    switch (format)
+    {
+        case TextureFormat::RGB_ETC1:
+        case TextureFormat::SRGB_ETC1:
+        case TextureFormat::RGB_PVRTC1_4BPP:
+        case TextureFormat::RGBA_PVRTC1_4BPP:
+        case TextureFormat::RGBA_PVRTC2_4BPP:
+        case TextureFormat::SRGB_PVRTC1_4BPP:
+        case TextureFormat::SRGBA_PVRTC1_4BPP:
+        case TextureFormat::SRGBA_PVRTC2_4BPP: return false;
+        default: return true;
+    }
+}
+
+// Fills a level of a texture created with glTexStorage*.
+static void upload_texture(
+    const TextureLayout& layout,
+    GLenum target,
+    int level,
+    std::span<const std::byte> data)
+{
+    if (data.data() == nullptr) return;
+
+    if (data.size_bytes() < layout.get_level_byte_size(level))
+    {
+        MY_LOG_ERROR(
+            "Not enough data provided for texture initialization: expected {}, got {}",
+            layout.get_level_byte_size(level), data.size_bytes());
+        return;
+    }
+
+    update_bound_texture(
+        layout.type, target, layout.format, level, 0, 0, 0, layout.get_level_width(level),
+        layout.get_level_height(level), layout.get_level_depth(level), data);
+}
+#endif
+
 static void update_texture_layout(
     GLInstance* my,
     ResourceHandle res_handle,
@@ -706,6 +841,12 @@ static void update_texture_layout(
 
     GLTexture* ptr = my->_textures[texture_handle];
     if (!ptr) return;
+
+    if (!ptr->layout_is_mutable)
+    {
+        MY_LOG_ERROR("update_texture_layout: The layout of this texture cannot change");
+        return;
+    }
 
     GLenum target = to_gl(layout.type);
 
@@ -760,7 +901,8 @@ static my::ResourceHandle create_texture(GLInstance* my, const TextureResource& 
         return my::ResourceHandle::null();
     }
 
-    uint64_t texture_handle = my->_textures.acquire(GLTexture{0, res.layout, 0});
+    uint64_t texture_handle =
+        my->_textures.acquire(GLTexture{0, res.layout, res.layout_is_mutable, 0});
     GLTexture* ptr = my->_textures[texture_handle];
     assert(ptr);
 
@@ -771,10 +913,44 @@ static my::ResourceHandle create_texture(GLInstance* my, const TextureResource& 
     my->set_active_texture(0);
     my->bind_texture(0, target, tex);
 
-    for (uint32_t level = 0; level < level_count; ++level)
+#if MYCELIUM_GL_ES
+    bool use_storage = !res.layout_is_mutable && can_use_texture_storage(res.layout.format);
+
+    if (use_storage)
     {
-        auto data = res.data.size() > level ? res.data[level] : std::span<const std::byte>{};
-        alloc_image(res.layout, target, level, data);
+        // The levels computed by glGenerateMipmap must exist beforehand.
+        GLsizei storage_levels = generate_mipmaps
+            ? (GLsizei)std::bit_width(std::max(res.layout.width, res.layout.height))
+            : (GLsizei)res.layout.levels;
+
+        if (target == GL_TEXTURE_2D)
+        {
+            glTexStorage2D(
+                target, storage_levels, format_internal(res.layout.format), res.layout.width,
+                res.layout.height);
+        }
+        else
+        {
+            glTexStorage3D(
+                target, storage_levels, format_internal(res.layout.format), res.layout.width,
+                res.layout.height, res.layout.depth);
+        }
+        GL_ERROR();
+
+        for (uint32_t level = 0; level < level_count; ++level)
+        {
+            auto data = res.data.size() > level ? res.data[level] : std::span<const std::byte>{};
+            upload_texture(res.layout, target, level, data);
+        }
+    }
+    else
+#endif
+    {
+        for (uint32_t level = 0; level < level_count; ++level)
+        {
+            auto data = res.data.size() > level ? res.data[level] : std::span<const std::byte>{};
+            alloc_image(res.layout, target, level, data);
+        }
     }
 
     if (generate_mipmaps)
