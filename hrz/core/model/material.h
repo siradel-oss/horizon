@@ -136,9 +136,9 @@ public:
 
     Primitive& get_primitive(size_t i) { return _primitives[i]; }
 
-    const Palette& get_palette() { return _palette; }
+    const Palette& get_palette() const { return _palette; }
 
-    my::VertexInputStream get_stream(const Primitive&, int material_index);
+    my::VertexInputStream get_stream(const Primitive&, int material_index) const;
 
     static my::VertexInputStream get_default_stream(const SharedResources* sr, int material_index);
 

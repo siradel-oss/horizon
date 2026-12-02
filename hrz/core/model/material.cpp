@@ -47,7 +47,7 @@ void ModelMaterial::destroy(ModelPrototype* proto)
     proto->release_textures(_used_textures);
 }
 
-my::VertexInputStream ModelMaterial::get_stream(const Primitive& prim, int material_index)
+my::VertexInputStream ModelMaterial::get_stream(const Primitive& prim, int material_index) const
 {
     my::VertexInputStream stream = prim.uv_stream;
     stream.index = Uv0StreamIndex + material_index * UvStreamOffset;

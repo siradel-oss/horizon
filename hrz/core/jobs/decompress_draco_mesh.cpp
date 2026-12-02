@@ -5,6 +5,7 @@
 
 #include "hrz/common/profiling.h"
 #include "hrz/core/jobs/jobs_declarations.h"
+#include "hrz/fnd/function_ref.h"
 #include "hrz/fnd/log.h"
 #include "hrz/fnd/maths.h"
 #include "hrz/fnd/meta.h"
@@ -176,7 +177,7 @@ size_t determine_attribute_offset(const Attribute& attribute, size_t current_off
 
 template<std::integral T>
 void copy_compressed_value(
-    uint64_t values[4],
+    const uint64_t values[4],
     uint8_t component_count,
     uint32_t /* quantization_bits */,
     std::byte* dst)
@@ -190,7 +191,7 @@ void copy_compressed_value(
 }
 
 void copy_compressed_value_truncated(
-    uint64_t values[4],
+    const uint64_t values[4],
     uint8_t component_count,
     uint32_t quantization_bits,
     std::byte* dst)
@@ -212,20 +213,20 @@ auto get_copy_compressed_value_fn(uint32_t bits)
 {
     if (bits <= 8)
     {
-        return copy_compressed_value<uint8_t>;
+        return &copy_compressed_value<uint8_t>;
     }
     else if (bits <= 16)
     {
-        return copy_compressed_value<uint16_t>;
+        return &copy_compressed_value<uint16_t>;
     }
     else if (bits <= 32)
     {
-        return copy_compressed_value<uint32_t>;
+        return &copy_compressed_value<uint32_t>;
     }
     else
     {
         assert(bits <= 64);
-        return copy_compressed_value_truncated;
+        return &copy_compressed_value_truncated;
     }
 }
 
@@ -282,16 +283,22 @@ void read_quantized_value(
     }
 }
 
+using CopyCompressedValueFn = void(
+    const uint64_t values[4],
+    uint8_t component_count,
+    uint32_t quantization_bits,
+    std::byte* dst);
+
 // When TDst is an integral type, we monomorphize the copy_compressed_value function
 // instead of going through a function pointer. This is to avoid having too many
 // permutations, but still allow inlining in common cases.
 template<typename TDst>
 void write_quantized_value(
-    uint64_t values[4],
+    const uint64_t values[4],
     uint8_t component_count,
     uint32_t quantization_bits,
     std::byte* dst,
-    [[maybe_unused]] decltype(get_copy_compressed_value_fn(0)) copy_compressed_value_fn)
+    [[maybe_unused]] hrz::function_ref<CopyCompressedValueFn> copy_compressed_value_fn)
 {
     if constexpr (std::is_void_v<TDst>)
     {
@@ -326,7 +333,7 @@ void copy_octahedral_attribute_values(
         const auto index = attribute.draco->mapped_index(draco::PointIndex(i));
         std::byte* dst = vertex_buffer + stride * i;
 
-        uint64_t values[4];
+        uint64_t values[4]{};
         read_quantized_value<TStorage>(*attribute.draco, index, component_count, values);
 
         const int32_t bits = attribute.quantization_bits;
@@ -376,9 +383,9 @@ void copy_quantized_attribute_values(
             const float scale = range / (float)((1 << bits) - 1);
 
             lm::vec3 float_values;
-            for (unsigned int i = 0; i < 3 && i < component_count; ++i)
+            for (unsigned int c = 0; c < 3 && c < component_count; ++c)
             {
-                float_values.m[i] = (float)values[i] * scale + mins[i];
+                float_values.m[c] = (float)values[c] * scale + mins[c];
             }
             bbox = lm::expand(bbox, float_values);
         }
@@ -419,14 +426,14 @@ auto get_copy_quantized_attribute_values_fn(uint32_t bits)
 {
     if constexpr (std::is_void_v<TStorage>)
     {
-        return copy_quantized_attribute_values<void, void, kUpdateBbox>;
+        return &copy_quantized_attribute_values<void, void, kUpdateBbox>;
     }
     else
     {
         assert(bits <= 8 * sizeof(TStorage));
-        if (bits <= 8) return copy_quantized_attribute_values<TStorage, uint8_t, kUpdateBbox>;
-        if (bits <= 16) return copy_quantized_attribute_values<TStorage, uint16_t, kUpdateBbox>;
-        return copy_quantized_attribute_values<TStorage, uint32_t, kUpdateBbox>;
+        if (bits <= 8) return &copy_quantized_attribute_values<TStorage, uint8_t, kUpdateBbox>;
+        if (bits <= 16) return &copy_quantized_attribute_values<TStorage, uint16_t, kUpdateBbox>;
+        return &copy_quantized_attribute_values<TStorage, uint32_t, kUpdateBbox>;
     }
 }
 
@@ -435,18 +442,18 @@ auto get_copy_octahedral_attribute_values_fn(uint32_t bits)
 {
     if constexpr (std::is_void_v<TStorage>)
     {
-        return copy_octahedral_attribute_values<void, void>;
+        return &copy_octahedral_attribute_values<void, void>;
     }
     else
     {
         assert(bits <= 8 * sizeof(TStorage));
-        if (bits <= 8) return copy_octahedral_attribute_values<TStorage, uint8_t>;
-        if (bits <= 16) return copy_octahedral_attribute_values<TStorage, uint16_t>;
-        return copy_octahedral_attribute_values<TStorage, uint32_t>;
+        if (bits <= 8) return &copy_octahedral_attribute_values<TStorage, uint8_t>;
+        if (bits <= 16) return &copy_octahedral_attribute_values<TStorage, uint16_t>;
+        return &copy_octahedral_attribute_values<TStorage, uint32_t>;
     }
 }
 
-using CopyAttributeValuesFn = void (*)(
+using CopyAttributeValuesFn = void(
     const Attribute&,
     uint8_t component_count,
     std::byte* dst,
@@ -470,11 +477,10 @@ lm::bbox3 add_attribute_to_response(
     const auto data_type = attribute.draco->data_type();
     const auto component_count = attribute.draco->num_components();
 
-    const auto copy_func = hrz::dispatch_bool<CopyAttributeValuesFn>(
+    const auto copy_func = hrz::dispatch_bool<CopyAttributeValuesFn*>(
         update_bbox,
-        [&](auto update_bbox_tag)
+        [&]<bool kUpdateBbox>(std::bool_constant<kUpdateBbox>)
         {
-            static constexpr bool kUpdateBbox = decltype(update_bbox_tag)::value;
             switch (attribute.compression)
             {
                 case Mesh::Attribute::Compression::NONE:
@@ -483,12 +489,12 @@ lm::bbox3 add_attribute_to_response(
                         // 64-bit attributes are not supported in the rest of the engine,
                         // so they are converted to 32 bit here.
                         case draco::DataType::DT_INT64:
-                            return copy_convert_attribute_values<int32_t, kUpdateBbox>;
+                            return &copy_convert_attribute_values<int32_t, kUpdateBbox>;
                         case draco::DataType::DT_UINT64:
-                            return copy_convert_attribute_values<uint32_t, kUpdateBbox>;
+                            return &copy_convert_attribute_values<uint32_t, kUpdateBbox>;
                         case draco::DataType::DT_FLOAT64:
-                            return copy_convert_attribute_values<float, kUpdateBbox>;
-                        default: return copy_attribute_values<kUpdateBbox>;
+                            return &copy_convert_attribute_values<float, kUpdateBbox>;
+                        default: return &copy_attribute_values<kUpdateBbox>;
                     }
                 case Mesh::Attribute::Compression::QUANTIZED:
                     switch (data_type)
@@ -523,7 +529,7 @@ lm::bbox3 add_attribute_to_response(
                     }
                 default:
                     assert(false && "Unhandled case");
-                    return copy_attribute_values<kUpdateBbox>;
+                    return &copy_attribute_values<kUpdateBbox>;
             }
         });
 
