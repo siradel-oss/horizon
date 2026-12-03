@@ -4167,18 +4167,8 @@ hrz_proto::ShapeInformation get_shape_information(ShapeEditor* editor, uint64_t 
     }
     else if (shape.kind == Shape::Kind::Polygon)
     {
-        // See https://stackoverflow.com/a/451482
         auto compute_polygon_area = [](std::span<const lm::dvec2> points)
-        {
-            double area = 0;
-            size_t point_count = points.size();
-            for (size_t i = 0; i < point_count; ++i)
-            {
-                size_t j = (i + 1) % point_count;
-                area += points[i].x * points[j].y - points[i].y * points[j].x;
-            }
-            return std::abs(area) * 0.5;
-        };
+        { return std::abs(hrz::compute_polygon_signed_area(points)); };
 
         double total_perimeter = 0;
         double total_area = 0;

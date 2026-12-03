@@ -7,6 +7,7 @@
 
 #include <lin_maths.h>
 
+#include <concepts>
 #include <span>
 #include <vector>
 
@@ -72,6 +73,28 @@ double distance_to_triangle(
     const lm::dvec3& b,
     const lm::dvec3& c,
     const lm::dvec3& p);
+
+// Compute signed area of simple polygons using surveyor's formula.
+// Counterclockwise is positive.
+// See https://en.wikipedia.org/wiki/Shoelace_formula
+// See https://stackoverflow.com/a/451482
+template<std::floating_point T, int N>
+    requires(N >= 2)
+double compute_polygon_signed_area(std::span<const lm::Vector<T, N>> vertices)
+{
+    if (vertices.empty()) return 0.0;
+
+    const size_t n = vertices.size() - 1;
+    double area = 0.0;
+
+    for (size_t i = 0; i < n; i++)
+    {
+        const size_t j = i + 1;
+        area += vertices[i].x * vertices[j].y - vertices[j].x * vertices[i].y;
+    }
+    area += vertices[n].x * vertices[0].y - vertices[0].x * vertices[n].y;
+    return area * 0.5;
+}
 
 template<typename T>
 struct BSphere

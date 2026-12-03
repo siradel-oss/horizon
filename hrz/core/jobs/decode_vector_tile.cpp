@@ -5,6 +5,7 @@
 #include "hrz/common/blob_allocator.h"
 #include "hrz/common/blob_array.h"
 #include "hrz/common/blob_vector.h"
+#include "hrz/common/maths.h"
 #include "hrz/common/profiling.h"
 #include "hrz/common/proj.h"
 #include "hrz/common/vector_data/packed_attribute_values_builder.h"
@@ -82,21 +83,10 @@ inline int32_t zigzag_decode(uint32_t value)
     return (int32_t)((value >> 1) ^ (-(value & 1)));
 }
 
-// Compute area of simple polygons usings surveyor's formula
-// ref: https://en.wikipedia.org/wiki/Shoelace_formula
 double polygon_area(std::span<const lm::dvec3> linestring)
 {
-    const size_t n = linestring.size() - 1;
-    double area = 0.0;
-
-    for (size_t i = 0; i < n; i++)
-    {
-        // Vn.x * Vn+1.y - Vn+1.x * Vn.y
-        area +=
-            (linestring[i].x * (-linestring[i + 1].y) - linestring[i + 1].x * (-linestring[i].y));
-    }
-    area += (linestring[n].x * (-linestring[0].y) - linestring[0].x * (-linestring[n].y));
-    return area * 0.5;
+    // MVT gives clockwise polygons a positive area.
+    return -hrz::compute_polygon_signed_area(linestring);
 }
 
 template<typename T>
