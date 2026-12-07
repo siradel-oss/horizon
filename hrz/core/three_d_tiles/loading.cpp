@@ -37,89 +37,90 @@ namespace hrz::three_d_tiles
 namespace
 {
 
-bool load_3dtiles_content(
+bool load_3dtiles_legacy_content(
     const ContentWorkContext& ctx,
-    const Tileset* tileset,
+    const Tileset& tileset,
     ThreeDTile& tile,
-    ThreeDTile::SubtileIdentification* subtile_ident,
+    uint32_t content_index,
     const hrz::blobs::BlobHandle& tile_data_blob);
 
 bool load_b3dm(
     const ContentWorkContext& ctx,
-    const Tileset* tileset,
+    const Tileset& tileset,
     ThreeDTile& tile,
-    ThreeDTile::SubtileIdentification* ident,
+    uint32_t content_index,
     const hrz::blobs::BlobHandle& tile_data_blob)
 {
     auto subtile =
-        ThreeDTile::B3dmContent::load_content(ctx, *tileset, tile, tile_data_blob, *ident);
+        ThreeDTile::B3dmContent::load_content(ctx, tileset, tile, content_index, tile_data_blob);
     if (!subtile.has_value()) return false;
 
-    tile.add_loaded_subtile(*ctx.subtile_pool, *tileset, std::move(subtile.value()), ident);
+    tile.add_loaded_subtile(ctx, tileset, content_index, std::move(subtile.value()));
 
     return true;
 }
 
 bool load_i3dm(
     const ContentWorkContext& ctx,
-    const Tileset* tileset,
+    const Tileset& tileset,
     ThreeDTile& tile,
-    ThreeDTile::SubtileIdentification* ident,
+    uint32_t content_index,
     const hrz::blobs::BlobHandle& tile_data_blob)
 {
     auto subtile = ThreeDTile::I3dmContent::load_content(
-        ctx, *tileset, tile, tile_data_blob, *ident, *ctx.model_cache);
+        ctx, tileset, tile, content_index, tile_data_blob, *ctx.model_cache);
     if (!subtile.has_value()) return false;
 
-    tile.add_loaded_subtile(*ctx.subtile_pool, *tileset, std::move(subtile.value()), ident);
+    tile.add_loaded_subtile(ctx, tileset, content_index, std::move(subtile.value()));
 
     return true;
 }
 
 bool load_pnts(
     const ContentWorkContext& ctx,
-    const Tileset* tileset,
+    const Tileset& tileset,
     ThreeDTile& tile,
-    ThreeDTile::SubtileIdentification* ident,
+    uint32_t content_index,
     const hrz::blobs::BlobHandle& tile_data_blob)
 {
-    auto subtile =
-        ThreeDTile::PntsContent::load_content(ctx, tileset->config, tile_data_blob, *ident);
+    auto subtile = ThreeDTile::PntsContent::load_content(ctx, tileset.config, tile_data_blob);
     if (!subtile.has_value()) return false;
 
-    tile.add_loaded_subtile(*ctx.subtile_pool, *tileset, std::move(subtile.value()), ident);
+    tile.add_loaded_subtile(ctx, tileset, content_index, std::move(subtile.value()));
 
     return true;
 }
 
 bool load_gltf_if_allowed(
     const ContentWorkContext& ctx,
-    const Tileset* tileset,
+    const Tileset& tileset,
     ThreeDTile& tile,
-    ThreeDTile::SubtileIdentification* ident,
+    uint32_t content_index,
     const hrz::blobs::BlobHandle& tile_data_blob)
 {
-    if (!tileset->allow_gltf_content)
+    if (!tileset.allow_gltf_content)
     {
         return false;
     }
 
-    auto subtile =
-        ThreeDTile::B3dmContent::load_gltf_content(ctx, *tileset, tile, tile_data_blob, *ident);
+    auto subtile = ThreeDTile::B3dmContent::load_gltf_content(
+        ctx, tileset, tile, content_index, tile_data_blob);
     if (!subtile.has_value()) return false;
 
-    tile.add_loaded_subtile(*ctx.subtile_pool, *tileset, std::move(subtile.value()), ident);
+    tile.add_loaded_subtile(ctx, tileset, content_index, std::move(subtile.value()));
 
     return true;
 }
 
 bool load_cmpt(
     const ContentWorkContext& ctx,
-    const Tileset* tileset,
+    const Tileset& tileset,
     ThreeDTile& tile,
-    ThreeDTile::SubtileIdentification* subtile_ident,
+    uint32_t content_index,
     const hrz::blobs::BlobHandle& tile_data_blob)
 {
+    const auto& source = tile.contents.at(content_index);
+
     const auto tile_data = tile_data_blob.get_data();
     const size_t tile_data_size = tile_data.size();
 
@@ -132,7 +133,7 @@ bool load_cmpt(
     if (tile_data_size < header_size)
     {
         HRZ_LOG_ERROR(
-            "Not enough data received for cmpt tile \"{}\": {}", tile.uri, tile_data_size);
+            "Not enough data received for cmpt tile \"{}\": {}", source.uri, tile_data_size);
         return false;
     }
 
@@ -141,7 +142,7 @@ bool load_cmpt(
     auto format_version = hrz::read_le_unsafe<uint32_t>(header_data, 4);
     if (format_version != 1)
     {
-        HRZ_LOG_ERROR("Unsupported cmpt version in tile \"{}\": {}", tile.uri, format_version);
+        HRZ_LOG_ERROR("Unsupported cmpt version in tile \"{}\": {}", source.uri, format_version);
         return false;
     }
 
@@ -149,7 +150,7 @@ bool load_cmpt(
     if (declared_size != tile_data_size)
     {
         HRZ_LOG_ERROR(
-            "Wrong cmpt size in tile \"{}\": Expected {}, received {}", tile.uri, declared_size,
+            "Wrong cmpt size in tile \"{}\": Expected {}, received {}", source.uri, declared_size,
             tile_data_size);
         return false;
     }
@@ -167,7 +168,8 @@ bool load_cmpt(
             if (subtile_data.size_bytes() < subtile_header_size)
             {
                 HRZ_LOG_ERROR(
-                    "Not enough header data for subtile {} of composite tile \"{}\"", i, tile.uri);
+                    "Not enough header data for subtile {} of composite tile \"{}\"", i,
+                    source.uri);
                 break;
             }
 
@@ -175,7 +177,7 @@ bool load_cmpt(
             if (subtile_data.size_bytes() < subtile_size)
             {
                 HRZ_LOG_ERROR(
-                    "Not enough total data for subtile {} of composite tile \"{}\"", i, tile.uri);
+                    "Not enough total data for subtile {} of composite tile \"{}\"", i, source.uri);
                 break;
             }
 
@@ -185,7 +187,7 @@ bool load_cmpt(
 
             // Composite tiles can only contain other 3D Tiles formats, no raw glTF or external
             // tilesets.
-            if (!load_3dtiles_content(ctx, tileset, tile, subtile_ident, subtile_data_blob))
+            if (!load_3dtiles_legacy_content(ctx, tileset, tile, content_index, subtile_data_blob))
             {
                 tile.has_unsupported_subtiles = true;
             }
@@ -197,45 +199,45 @@ bool load_cmpt(
     return true;
 }
 
-bool load_3dtiles_content(
+bool load_3dtiles_legacy_content(
     const ContentWorkContext& ctx,
-    const Tileset* tileset,
+    const Tileset& tileset,
     ThreeDTile& tile,
-    ThreeDTile::SubtileIdentification* subtile_ident,
+    uint32_t content_index,
     const hrz::blobs::BlobHandle& tile_data_blob)
 {
-    if (load_b3dm(ctx, tileset, tile, subtile_ident, tile_data_blob))
+    if (load_b3dm(ctx, tileset, tile, content_index, tile_data_blob))
     {
         return true;
     }
-    else if (load_i3dm(ctx, tileset, tile, subtile_ident, tile_data_blob))
+    else if (load_i3dm(ctx, tileset, tile, content_index, tile_data_blob))
     {
         return true;
     }
-    else if (load_pnts(ctx, tileset, tile, subtile_ident, tile_data_blob))
+    else if (load_pnts(ctx, tileset, tile, content_index, tile_data_blob))
     {
         return true;
     }
     else
     {
-        return load_cmpt(ctx, tileset, tile, subtile_ident, tile_data_blob);
+        return load_cmpt(ctx, tileset, tile, content_index, tile_data_blob);
     }
 }
 
 bool load_content(
     const ContentWorkContext& ctx,
-    const Tileset* tileset,
+    const Tileset& tileset,
     ThreeDTile& tile,
-    ThreeDTile::SubtileIdentification* subtile_ident,
+    uint32_t content_index,
     const hrz::blobs::BlobHandle& tile_data_blob)
 {
-    if (load_gltf_if_allowed(ctx, tileset, tile, subtile_ident, tile_data_blob))
+    if (load_3dtiles_legacy_content(ctx, tileset, tile, content_index, tile_data_blob))
     {
         return true;
     }
     else
     {
-        return load_3dtiles_content(ctx, tileset, tile, subtile_ident, tile_data_blob);
+        return load_gltf_if_allowed(ctx, tileset, tile, content_index, tile_data_blob);
     }
 }
 
@@ -268,13 +270,16 @@ bool ThreeDTilesSystem::load_external_tileset(
     Tileset* tileset,
     uint32_t tile_index,
     ThreeDTile& tile,
-    ThreeDTile::SubtileIdentification* ident,
+    uint32_t content_index,
     const hrz::blobs::BlobHandle& tile_data_blob,
     const WorkContext& ctx)
 {
+    const auto& source = tile.contents.at(content_index);
+
     const auto handle = _tilesets.alloc();
     auto external_tileset = _tilesets.get_object(handle);
 
+    external_tileset->handle = handle;
     external_tileset->config = tileset->config;
     external_tileset->root_depth = tile.depth;
 
@@ -292,9 +297,7 @@ bool ThreeDTilesSystem::load_external_tileset(
     // taken into account.
     external_tileset->gltf_up_axis = tileset->gltf_up_axis;
 
-    external_tileset->base_url = tileset->base_url.derive_base(tile.uri);
-
-    external_tileset->vector_data_attribute_request_id = handle;
+    external_tileset->base_url = tileset->base_url.derive_base(source.uri);
 
     external_tileset->start_decoding_descriptor(tile_data_blob, ctx.js);
 
@@ -311,10 +314,9 @@ bool ThreeDTilesSystem::load_external_tileset(
     content.tileset_handle = handle;
     subtile.content = content;
 
-    tile.add_loaded_subtile(_subtile_pool, *tileset, std::move(subtile), ident);
-    assert(
-        tile.subtiles.size()
-        == 1); // We should only have 1 subtile if this tile is an external dataset
+    [[maybe_unused]] const size_t subtile_count_before = tile.subtiles.size();
+    tile.add_loaded_subtile(_content_work_ctx, *tileset, content_index, std::move(subtile));
+    assert(tile.subtiles.size() == subtile_count_before + 1);
 
     return true;
 }
@@ -323,17 +325,19 @@ bool ThreeDTilesSystem::decode_tile_data(
     Tileset* tileset,
     uint32_t tile_index,
     ThreeDTile& tile,
-    ThreeDTile::SubtileIdentification* subtile_ident,
+    uint32_t content_index,
     const hrz::blobs::BlobHandle& tile_data_blob,
     std::string_view tile_mime_type,
     const WorkContext& ctx)
 {
     HRZ_SCOPED_SAMPLE("decode tile data");
 
+    const auto& source = tile.contents.at(content_index);
+
     const auto tile_data_size = tile_data_blob.data_size();
     if (tile_data_size < 4)
     {
-        HRZ_LOG_ERROR("Not enough data in tile \"{}\"", tile.uri);
+        HRZ_LOG_ERROR("Not enough data in tile \"{}\"", source.uri);
         return false;
     }
 
@@ -341,70 +345,70 @@ bool ThreeDTilesSystem::decode_tile_data(
 
     if (tile_mime_type == "application/json")
     {
-        if (load_external_tileset(tileset, tile_index, tile, subtile_ident, tile_data_blob, ctx))
+        if (load_external_tileset(tileset, tile_index, tile, content_index, tile_data_blob, ctx))
         {
             return true;
         }
     }
     else if (tile_mime_type == "model/gltf-binary" || tile_mime_type == "model/gltf+json")
     {
-        if (load_gltf_if_allowed(_content_work_ctx, tileset, tile, subtile_ident, tile_data_blob))
+        if (load_gltf_if_allowed(_content_work_ctx, *tileset, tile, content_index, tile_data_blob))
         {
             return true;
         }
     }
     else if (tile_mime_type == "application/octet-stream")
     {
-        if (load_content(_content_work_ctx, tileset, tile, subtile_ident, tile_data_blob))
+        if (load_content(_content_work_ctx, *tileset, tile, content_index, tile_data_blob))
         {
             return true;
         }
     }
 
-    if (tile.uri.ends_with(".json"))
+    if (source.uri.ends_with(".json"))
     {
         // This is probably an external tileset, sent with the wrong content-type header.
-        if (load_external_tileset(tileset, tile_index, tile, subtile_ident, tile_data_blob, ctx))
+        if (load_external_tileset(tileset, tile_index, tile, content_index, tile_data_blob, ctx))
         {
             return true;
         }
     }
-    else if (tile.uri.ends_with(".b3dm"))
+    else if (source.uri.ends_with(".b3dm"))
     {
         // This is probably a b3dm, sent with the wrong content-type header.
-        if (load_b3dm(_content_work_ctx, tileset, tile, subtile_ident, tile_data_blob))
+        if (load_b3dm(_content_work_ctx, *tileset, tile, content_index, tile_data_blob))
         {
             return true;
         }
     }
-    else if (tile.uri.ends_with(".i3dm"))
+    else if (source.uri.ends_with(".i3dm"))
     {
         // This is probably an i3dm, sent with the wrong content-type header.
-        if (load_i3dm(_content_work_ctx, tileset, tile, subtile_ident, tile_data_blob))
+        if (load_i3dm(_content_work_ctx, *tileset, tile, content_index, tile_data_blob))
         {
             return true;
         }
     }
-    else if (tile.uri.ends_with(".pnts"))
+    else if (source.uri.ends_with(".pnts"))
     {
         // This is probably a pnts, sent with the wrong content-type header.
-        if (load_pnts(_content_work_ctx, tileset, tile, subtile_ident, tile_data_blob))
+        if (load_pnts(_content_work_ctx, *tileset, tile, content_index, tile_data_blob))
         {
             return true;
         }
     }
-    else if (tile.uri.ends_with(".cmpt"))
+    else if (source.uri.ends_with(".cmpt"))
     {
         // This is probably a cmpt, sent with the wrong content-type header.
-        if (load_cmpt(_content_work_ctx, tileset, tile, subtile_ident, tile_data_blob))
+        if (load_cmpt(_content_work_ctx, *tileset, tile, content_index, tile_data_blob))
         {
             return true;
         }
     }
-    else if (tile.uri.ends_with(".glb") || tile.uri.ends_with(".gltf"))
+    else if (source.uri.ends_with(".glb") || source.uri.ends_with(".gltf"))
     {
         // This is probably a gltf, sent with the wrong content-type header.
-        if (load_gltf_if_allowed(_content_work_ctx, tileset, tile, subtile_ident, tile_data_blob))
+        if (load_gltf_if_allowed(_content_work_ctx, *tileset, tile, content_index, tile_data_blob))
         {
             return true;
         }
@@ -412,14 +416,41 @@ bool ThreeDTilesSystem::decode_tile_data(
 
     // Still no luck, both the content-type header and the extension are wrong.
     // Let's try all supported content formats.
-    if (load_content(_content_work_ctx, tileset, tile, subtile_ident, tile_data_blob))
+    if (load_content(_content_work_ctx, *tileset, tile, content_index, tile_data_blob))
     {
         return true;
     }
 
-    HRZ_LOG_ERROR("Unsupported format for tile \"{}\"", tile.uri);
+    HRZ_LOG_ERROR("Unsupported format for tile \"{}\"", source.uri);
     tile.has_unsupported_subtiles = true;
     return false;
+}
+
+void ThreeDTilesSystem::start_loading_content(
+    const Tileset& tileset,
+    ThreeDTile& tile,
+    uint32_t content_index,
+    const TilesetWorkContext& ctx)
+{
+    auto& source = tile.contents.at(content_index);
+    const auto priority =
+        compute_request_priority(tile, *tileset.config, ctx.views_info, ctx.visiting_in);
+
+    if (!source.range.has_value())
+    {
+        source.load_data_ticket = hrz::assets_loader::begin(
+            ctx.al, tileset.base_url.derive(source.uri), tileset.config->headers,
+            tileset.config->get_request_queue(), priority,
+            {hrz::monitoring::systems::ThreeDTilesLayers, tileset.config->global_layer_id});
+    }
+    else
+    {
+        source.load_data_ticket = hrz::assets_loader::begin(
+            ctx.al, tileset.base_url.derive(source.uri), source.range.value().offset,
+            source.range.value().length, tileset.config->headers,
+            tileset.config->get_request_queue(), priority,
+            {hrz::monitoring::systems::ThreeDTilesLayers, tileset.config->global_layer_id});
+    }
 }
 
 void ThreeDTilesSystem::start_loading_tile_data(
@@ -427,24 +458,12 @@ void ThreeDTilesSystem::start_loading_tile_data(
     ThreeDTile* tile,
     const TilesetWorkContext& ctx)
 {
-    if (!tile->range.has_value())
+    for (uint32_t content_index = 0; content_index < tile->contents.size(); ++content_index)
     {
-        tile->load_data_ticket = hrz::assets_loader::begin(
-            ctx.al, tileset->base_url.derive(tile->uri), tileset->config->headers,
-            tileset->config->get_request_queue(),
-            compute_request_priority(*tile, *tileset->config, ctx.views_info, ctx.visiting_in),
-            {hrz::monitoring::systems::ThreeDTilesLayers, tileset->config->global_layer_id});
+        start_loading_content(*tileset, *tile, content_index, ctx);
+        hrz::metrics::increment_counter(&tileset->requests_count_metric);
     }
-    else
-    {
-        tile->load_data_ticket = hrz::assets_loader::begin(
-            ctx.al, tileset->base_url.derive(tile->uri), tile->range.value().offset,
-            tile->range.value().length, tileset->config->headers,
-            tileset->config->get_request_queue(),
-            compute_request_priority(*tile, *tileset->config, ctx.views_info, ctx.visiting_in),
-            {hrz::monitoring::systems::ThreeDTilesLayers, tileset->config->global_layer_id});
-    }
-    hrz::metrics::increment_counter(&tileset->requests_count_metric);
+
     tileset->set_tile_load_status(*tile, ThreeDTile::LoadStatus::LOADING_TILE);
 }
 
@@ -454,7 +473,7 @@ void ThreeDTilesSystem::load_tile(
     ThreeDTile& tile,
     const TilesetWorkContext& ctx)
 {
-    if (tile.uri.size() > 0)
+    if (!tile.contents.empty())
     {
         if (tile.has_viewer_bounding_volume())
         {
@@ -531,7 +550,10 @@ void ThreeDTilesSystem::cancel_downloads(TilesetH handle, hrz::AssetsLoader* al)
 
             if (tile.load_status() == ThreeDTile::LoadStatus::LOADING_TILE)
             {
-                hrz::assets_loader::end(al, tile.load_data_ticket);
+                for (auto& source : tile.contents)
+                {
+                    hrz::assets_loader::end(al, source.load_data_ticket);
+                }
                 tileset->set_tile_load_status(tile, ThreeDTile::LoadStatus::UNLOADED);
             }
 
@@ -637,6 +659,10 @@ void ThreeDTilesSystem::unload_subtile(
         },
         subtile.content);
 
+    const uint64_t global_object_id =
+        extract_global_object_id_from_object_reference(subtile.object_reference);
+    _object_reference_range_allocator.release(global_object_id);
+
     release_attribute_request(subtile);
     subtile.reset_styling_status(js);
     hrz_jobs::cancel_job(js, subtile.decode_batch_table_ticket);
@@ -655,9 +681,12 @@ void ThreeDTilesSystem::unload_tile(
     {
         unload_subtile(subtile, al, js, ba);
     }
-    tile.clear_subtiles(_subtile_pool);
+    tile.clear_unloaded_subtiles(_subtile_pool);
 
-    hrz::assets_loader::end(al, tile.load_data_ticket);
+    for (auto& source : tile.contents)
+    {
+        hrz::assets_loader::end(al, source.load_data_ticket);
+    }
 
     tileset->set_tile_load_status(tile, ThreeDTile::LoadStatus::UNLOADED);
 }
@@ -687,9 +716,10 @@ void ThreeDTilesSystem::unload_tileset(
 
     if (tileset->is_root())
     {
+        _vector_data_request_id_allocator.release(tileset->config->vector_data_layer_request_id);
         _vector_data_channel.send(
             hrz::vector_data::messages::ReleaseLayerLoader{
-                tileset->config->vector_data_layer_request_id
+                tileset->config->vector_data_layer_request_id.id
             });
     }
 
@@ -789,7 +819,6 @@ void ThreeDTilesSystem::work_loading_tilesets(
 }
 
 void ThreeDTilesSystem::work_loading_tile(
-    TilesetH tileset_handle,
     Tileset* tileset,
     uint32_t tile_index,
     ThreeDTile* tile,
@@ -797,74 +826,92 @@ void ThreeDTilesSystem::work_loading_tile(
 {
     HRZ_SCOPED_SAMPLE_A("work loading tiles");
 
-    if (!hrz::assets_loader::is_valid(ctx.al, tile->load_data_ticket))
+    bool all_finished = true;
+    std::optional<uint32_t> priority;
+
+    for (uint32_t content_index = 0; content_index < tile->contents.size(); ++content_index)
     {
-        // The data loading job may have been cancelled if the layer visibility has
-        // been switched off. If we reach here now, it means that the visibility has
-        // been turned back on. In that case, restart the loading job.
-        start_loading_tile_data(tileset, tile, ctx);
+        auto& source = tile->contents[content_index];
+
+        if (!hrz::assets_loader::is_valid(ctx.al, source.load_data_ticket))
+        {
+            // The data loading job may have been cancelled if the layer visibility has
+            // been switched off. If we reach here now, it means that the visibility has
+            // been turned back on. In that case, restart the loading job.
+            start_loading_content(*tileset, *tile, content_index, ctx);
+        }
+
+        if (hrz::assets_loader::is_finished(ctx.al, source.load_data_ticket)) continue;
+
+        all_finished = false;
+
+        if (ctx.should_update_priorities)
+        {
+            if (!priority.has_value())
+            {
+                priority = compute_request_priority(
+                    *tile, *tileset->config, ctx.views_info, ctx.visiting_in);
+            }
+            source.load_data_ticket = hrz::assets_loader::reset_priority(
+                ctx.al, source.load_data_ticket, priority.value());
+        }
     }
 
-    if (hrz::assets_loader::is_finished(ctx.al, tile->load_data_ticket))
+    if (!all_finished) return;
+
+    // Contents are decoded in order, once all of them are downloaded, so that
+    // the tile's subtiles are sorted by content. If decoding all of a tile's
+    // contents in the same frame ever causes spikes, they could be decoded as
+    // they arrive instead, at most one per frame, with a per-content "decoded"
+    // flag (an ended ticket looks like a cancelled download).
+    bool success = true;
+
+    for (uint32_t content_index = 0; content_index < tile->contents.size(); ++content_index)
     {
-        if (hrz::assets_loader::get_status(ctx.al, tile->load_data_ticket)
+        auto& source = tile->contents[content_index];
+
+        if (!success)
+        {
+            hrz::assets_loader::end(ctx.al, source.load_data_ticket);
+            continue;
+        }
+
+        if (hrz::assets_loader::get_status(ctx.al, source.load_data_ticket)
             == hrz::assets_loader::RequestStatus::Loaded)
         {
             const auto tile_mime_type =
-                tile->range.has_value() && tile->range->mime_type.has_value()
-                ? std::string_view(tile->range->mime_type.value())
-                : hrz::assets_loader::get_content_type(ctx.al, tile->load_data_ticket);
+                source.range.has_value() && source.range->mime_type.has_value()
+                ? std::string_view(source.range->mime_type.value())
+                : hrz::assets_loader::get_content_type(ctx.al, source.load_data_ticket);
 
             const auto tile_data_blob =
-                hrz::assets_loader::get_blob(ctx.al, ctx.ba, tile->load_data_ticket);
+                hrz::assets_loader::get_blob(ctx.al, ctx.ba, source.load_data_ticket);
 
-            ThreeDTile::SubtileIdentification subtile_ident{
-                .object_reference =
-                    make_object_reference(_system_picking_id, tileset_handle, tile_index),
-                .feature_reference = hrz::picking::FeatureReference(
-                    _system_picking_id, tileset->config->layer_handle),
-                .batch_id_offset = 0,
-            };
+            success = decode_tile_data(
+                tileset, tile_index, *tile, content_index, tile_data_blob, tile_mime_type, ctx);
 
-            const auto success = decode_tile_data(
-                tileset, tile_index, *tile, &subtile_ident, tile_data_blob, tile_mime_type, ctx);
-
-            hrz::assets_loader::end(ctx.al, tile->load_data_ticket);
-
-            if (success)
-            {
-                tileset->set_tile_load_status(*tile, ThreeDTile::LoadStatus::LOADING_CONTENT);
-            }
-            else
+            if (!success)
             {
                 HRZ_LOG_ERROR(
-                    "Could not decode tile data at \"{}\"", tileset->base_url.derive(tile->uri));
-
-                tileset->set_tile_load_status(*tile, ThreeDTile::LoadStatus::ERROR);
+                    "Could not decode tile data at \"{}\"", tileset->base_url.derive(source.uri));
             }
         }
         else
         {
             HRZ_LOG_ERROR(
-                "Could not load tile data at \"{}\"", tileset->base_url.derive(tile->uri));
-
-            hrz::assets_loader::end(ctx.al, tile->load_data_ticket);
-
-            tileset->set_tile_load_status(*tile, ThreeDTile::LoadStatus::ERROR);
+                "Could not load tile data at \"{}\"", tileset->base_url.derive(source.uri));
+            success = false;
         }
+
+        hrz::assets_loader::end(ctx.al, source.load_data_ticket);
     }
-    else if (ctx.should_update_priorities)
-    {
-        const uint32_t priority =
-            compute_request_priority(*tile, *tileset->config, ctx.views_info, ctx.visiting_in);
-        tile->load_data_ticket =
-            hrz::assets_loader::reset_priority(ctx.al, tile->load_data_ticket, priority);
-    }
+
+    tileset->set_tile_load_status(
+        *tile, success ? ThreeDTile::LoadStatus::LOADING_CONTENT : ThreeDTile::LoadStatus::ERROR);
 }
 
 hrz::RenderRequest ThreeDTilesSystem::work_tile_load_status(
     Tileset* tileset,
-    TilesetH tileset_handle,
     uint32_t tile_index,
     ThreeDTile& tile,
     const TilesetWorkContext& ctx)
@@ -893,7 +940,7 @@ hrz::RenderRequest ThreeDTilesSystem::work_tile_load_status(
     }
     else if (tile.load_status() == ThreeDTile::LoadStatus::LOADING_TILE)
     {
-        work_loading_tile(tileset_handle, tileset, tile_index, &tile, ctx);
+        work_loading_tile(tileset, tile_index, &tile, ctx);
     }
     else if (tile.load_status() == ThreeDTile::LoadStatus::LOADING_CONTENT)
     {
@@ -972,7 +1019,8 @@ hrz::RenderRequest ThreeDTilesSystem::work_loading_tile_content(
                         {
                             HRZ_LOG_ERROR(
                                 "Could not load subtile content at \"{}\"",
-                                tileset->base_url.derive(tile.uri));
+                                tileset->base_url.derive(
+                                    tile.contents.at(subtile.content_index).uri));
                             tile.set_subtile_load_status(
                                 subtile, ThreeDTile::Subtile::LoadStatus::ERROR);
                         }

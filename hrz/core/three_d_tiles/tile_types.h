@@ -18,6 +18,8 @@
 #include "hrz/core/point_cloud.h"
 #include "hrz/core/render/lighting_settings.h"
 #include "hrz/core/render_request.h"
+#include "hrz/core/three_d_tiles/handles.h"
+#include "hrz/core/three_d_tiles/model_cache.h"
 #include "hrz/core/visibility_constraints.h"
 #include "hrz/fnd/defines.h"
 #include "hrz/fnd/flat_hash_set.h"
@@ -38,58 +40,12 @@
 namespace hrz::three_d_tiles
 {
 
-using LayerH = uint32_t;
-using TilesetH = uint32_t;
-using SubtileH = uint32_t;
-
-// Request IDs sent to the vector data loader, packed as:
-// tileset handle (32 bits) | tile index (24 bits) | subtile index (8 bits).
-// Layer requests set all the low 32 bits, so that value is reserved.
-struct VectorDataRequestId
-{
-    static constexpr uint32_t TILE_INDEX_BITS = 24;
-    static constexpr uint32_t SUBTILE_INDEX_BITS = 8;
-    static constexpr uint32_t TILE_INDEX_MASK = (1U << TILE_INDEX_BITS) - 1;
-    static constexpr uint32_t SUBTILE_INDEX_MASK = (1U << SUBTILE_INDEX_BITS) - 1;
-
-    TilesetH tileset_handle = 0;
-    uint32_t tile_index = 0;
-    uint32_t subtile_index = 0;
-
-    static constexpr uint64_t for_layer(TilesetH tileset_handle)
-    {
-        return ((uint64_t)tileset_handle << 32) | 0xffffffffU;
-    }
-
-    static constexpr TilesetH tileset_handle_of(uint64_t request_id)
-    {
-        return (TilesetH)(request_id >> 32);
-    }
-
-    constexpr uint64_t encode() const
-    {
-        assert(tile_index <= TILE_INDEX_MASK);
-        assert(subtile_index <= SUBTILE_INDEX_MASK);
-        assert(tile_index != TILE_INDEX_MASK || subtile_index != SUBTILE_INDEX_MASK);
-
-        return ((uint64_t)tileset_handle << 32) | ((uint64_t)tile_index << SUBTILE_INDEX_BITS)
-            | subtile_index;
-    }
-
-    static constexpr VectorDataRequestId decode(uint64_t request_id)
-    {
-        return {
-            .tileset_handle = tileset_handle_of(request_id),
-            .tile_index = (uint32_t)(request_id >> SUBTILE_INDEX_BITS) & TILE_INDEX_MASK,
-            .subtile_index = (uint32_t)request_id & SUBTILE_INDEX_MASK,
-        };
-    }
-};
-
 struct TilesetConfig;
 struct Tileset;
 struct SubtilePool;
 class ModelCache;
+class VectorDataRequestIdAllocators;
+class ObjectReferenceRangeAllocator;
 
 struct ContentWorkContext
 {
@@ -100,6 +56,10 @@ struct ContentWorkContext
     hrz::AttributionRegistry* attributions{};
     ModelCache* model_cache{};
     SubtilePool* subtile_pool{};
+    VectorDataRequestIdAllocators* vector_data_request_id_allocator{};
+    ObjectReferenceRangeAllocator* object_reference_range_allocator{};
+
+    uint8_t system_picking_id{};
 };
 
 struct ContentRenderContext
@@ -169,13 +129,6 @@ struct ThreeDTile
 
     struct Subtile;
 
-    struct SubtileIdentification
-    {
-        hrz::picking::ObjectReference object_reference;   // tileset + tile (+ batch index later)
-        hrz::picking::FeatureReference feature_reference; // layer ID (+ feature ID later)
-        uint32_t batch_id_offset{};
-    };
-
     class B3dmContent
     {
         hrz::model::ModelPrototype* _prototype = nullptr;
@@ -183,9 +136,6 @@ struct ThreeDTile
         hrz::model::MaterialsManager<hrz::model::BatchedModelMaterialManagerTraits> _materials;
 
         hrz::model::DrawProperties _draw_prps;
-
-        hrz::picking::ObjectReference _object_reference;
-        hrz::picking::FeatureReference _feature_reference;
 
         [[nodiscard]]
         static bool decode_b3dm_feature_table(
@@ -197,25 +147,25 @@ struct ThreeDTile
             const ContentWorkContext& ctx,
             const Tileset& tileset,
             const ThreeDTile& tile,
+            uint32_t content_index,
             Subtile& subtile,
             const hrz::blobs::BlobHandle& gltf_blob,
-            size_t gltf_offset,
-            const ThreeDTile::SubtileIdentification& ident);
+            size_t gltf_offset);
 
     public:
         static std::optional<ThreeDTile::Subtile> load_content(
             const ContentWorkContext& ctx,
             const Tileset& tileset,
             const ThreeDTile& tile,
-            const hrz::blobs::BlobHandle& tile_data_blob,
-            const ThreeDTile::SubtileIdentification& ident);
+            uint32_t content_index,
+            const hrz::blobs::BlobHandle& tile_data_blob);
 
         static std::optional<ThreeDTile::Subtile> load_gltf_content(
             const ContentWorkContext& ctx,
             const Tileset& tileset,
             const ThreeDTile& tile,
-            const hrz::blobs::BlobHandle& gltf_blob,
-            const ThreeDTile::SubtileIdentification& ident);
+            uint32_t content_index,
+            const hrz::blobs::BlobHandle& gltf_blob);
 
         void update_appearance(const hrz::model::DrawProperties& inherited_draw_prps);
         void update_material_properties(const hrz::model::DrawProperties& inherited_draw_prps);
@@ -270,7 +220,7 @@ struct ThreeDTile
     {
         // This is used for external glTF models to be able to retrieve the model prototype,
         // baked model, geometry, and material in the global cache.
-        std::optional<uint64_t> _model_uri_hash;
+        std::optional<ModelCache::Key> _model_cache_key;
 
         bool _use_east_north_up_orientation = false;
 
@@ -281,9 +231,6 @@ struct ThreeDTile
         std::optional<hrz::model::InstanceGroupH> _instance_group = std::nullopt;
 
         hrz::model::DrawProperties _draw_prps;
-
-        hrz::picking::ObjectReference _object_reference;
-        hrz::picking::FeatureReference _feature_reference;
 
         std::vector<lm::vec3> _position_data;
         std::vector<lm::vec3> _normal_data;
@@ -308,8 +255,8 @@ struct ThreeDTile
             const ContentWorkContext& ctx,
             const Tileset& tileset,
             const ThreeDTile& tile,
+            uint32_t content_index,
             const hrz::blobs::BlobHandle& tile_data_blob,
-            const ThreeDTile::SubtileIdentification& ident,
             ModelCache& model_cache);
 
         void update_appearance(const hrz::model::DrawProperties& inherited_draw_prps);
@@ -372,8 +319,7 @@ struct ThreeDTile
         static std::optional<ThreeDTile::Subtile> load_content(
             const ContentWorkContext& ctx,
             const TilesetConfig* tileset_config,
-            const hrz::blobs::BlobHandle& tile_data_blob,
-            const ThreeDTile::SubtileIdentification& ident);
+            const hrz::blobs::BlobHandle& tile_data_blob);
 
         inline void update_appearance(const hrz::model::DrawProperties& draw_prps)
         {
@@ -439,14 +385,17 @@ struct ThreeDTile
             ERROR,
         };
 
+        SubtileH handle;
+
         ContentVariant content;
 
         lm::dmat4 rtc_transform = lm::dmat4::identity(); // From the RTC field in the feature table.
 
-        // Each subtile may have many batches. In order to identify a batch inside a tile, each
-        // subtile has a distinct range of batch ids :
-        // [batch_id_offset; batch_id_offset + batch_length[.
-        uint32_t batch_id_offset = 0;
+        // Index in the tile's `contents`. Subtiles of a composite content share it.
+        uint32_t content_index = 0;
+
+        hrz::picking::ObjectReference object_reference;
+        hrz::picking::FeatureReference feature_reference;
         uint32_t batch_length = 0;
 
         hrz::vector_data::FeatureIds batches_to_feature_ids;
@@ -490,7 +439,8 @@ struct ThreeDTile
             ERROR,
         };
 
-        uint64_t vector_data_attribute_request_id = 0;
+        // Only valid when status is not UNREQUESTED.
+        VectorDataAttributesRequestId vector_data_attribute_request_id;
         VectorDataAttributeStatus vector_data_attribute_status =
             VectorDataAttributeStatus::UNREQUESTED;
         std::vector<std::optional<hrz::vector_data::AttributeValues>> attribute_values;
@@ -543,16 +493,16 @@ struct ThreeDTile
     };
 
     void add_loaded_subtile(
-        SubtilePool& subtile_pool,
+        const ContentWorkContext& ctx,
         const Tileset& tileset,
-        Subtile&& subtile,
-        SubtileIdentification* subtile_ident);
+        uint32_t content_index,
+        Subtile&& subtile);
 
     // All changes to a subtile's load status go through here, to keep
     // `subtiles_left_to_load` in sync.
     void set_subtile_load_status(Subtile& subtile, Subtile::LoadStatus status);
 
-    void clear_subtiles(SubtilePool& subtile_pool);
+    void clear_unloaded_subtiles(SubtilePool& subtile_pool);
 
     // What this tile contributes to its parent's `active_child_count`.
     constexpr bool counts_as_active_child() const { return _load_status != LoadStatus::UNLOADED; }
@@ -663,9 +613,15 @@ struct ThreeDTile
 
     double geometric_error;
 
-    std::string uri;
-    std::optional<hrz::three_d_tiles::ThreeDTilesTilesetDescriptor::Range> range;
-    hrz::assets_loader::Ticket load_data_ticket;
+    struct ContentSource
+    {
+        std::string uri;
+        std::optional<hrz::three_d_tiles::ThreeDTilesTilesetDescriptor::Range> range;
+        hrz::assets_loader::Ticket load_data_ticket{};
+    };
+
+    // Empty for tiles without content.
+    hrz::InlinedVector<ContentSource, 1> contents;
 
     constexpr int active_child_count() const { return _active_child_count; }
 
@@ -746,7 +702,7 @@ struct TilesetConfig
     std::vector<hrz::Palette> style_palettes;
 
     uint32_t vector_data_layer_id;
-    uint64_t vector_data_layer_request_id;
+    VectorDataLayerRequestId vector_data_layer_request_id;
     VectorDataLayerStatus vector_data_layer_status;
     bool renew_vector_data_layer_request;
 
@@ -787,6 +743,7 @@ struct Tileset
         ERROR
     };
 
+    TilesetH handle;
     const TilesetConfig* config; // Shared with the external tilesets loaded from this tileset.
     std::unique_ptr<TilesetConfig> owned_config; // Only set on root tilesets.
     Status status;
@@ -794,10 +751,6 @@ struct Tileset
     hrz_jobs::DecodeThreeDTilesTilesetTicket decode_descriptor_ticket;
     std::string url;
     hrz::BaseUrl base_url = {{}, false};
-
-    // Only half of the full request IDs. Identifiers for the tile and subtile
-    // must be added in order to form a complete request ID.
-    uint32_t vector_data_attribute_request_id;
 
     lm::dmat4 transform;
     double geometric_error;

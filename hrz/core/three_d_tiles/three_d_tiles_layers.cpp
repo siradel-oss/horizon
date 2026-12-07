@@ -737,6 +737,7 @@ struct PickingInfo
 
     TilesetH tileset_handle;
     uint32_t tile_index;
+    SubtileH subtile_handle;
     uint32_t batch_id;
 };
 
@@ -746,31 +747,25 @@ std::optional<PickingInfo> get_picking_info(
 {
     if (ref.system_id != system->system_picking_id) return std::nullopt;
 
-    TilesetH tileset_handle = 0;
-    uint32_t tile_index = 0;
-    uint32_t batch_id = 0;
+    const auto ident_opt = system->three_d_tiles.get_owner_of_object_reference(ref);
+    if (!ident_opt.has_value()) return std::nullopt;
 
-    ThreeDTilesSystem::extract_info_from_object_reference(
-        ref, &tileset_handle, &tile_index, &batch_id);
+    const TilesetH tileset_handle = ident_opt->first.tileset;
+    const uint32_t tile_index = ident_opt->first.tile;
+    const SubtileH subtile_handle = ident_opt->first.subtile;
+    const uint32_t batch_id = ident_opt->second;
 
     const LayerH layer_handle = system->three_d_tiles.get_layer_for_tileset(tileset_handle);
-
-    if (tileset_handle == 0)
-    {
-        HRZ_LOG_ERROR("Cannot find 3D Tiles layer for tileset {}", tileset_handle);
-        return std::nullopt;
-    }
-
     if (!system->three_d_tiles.is_tileset_visible(tileset_handle))
     {
+        // Any invalid layer handle would also fall here.
         return std::nullopt;
     }
 
     const uint64_t global_layer_id = system->layer_handles_to_global_id.at(layer_handle);
-    const auto feature_id =
-        system->three_d_tiles.get_feature_id(tileset_handle, tile_index, batch_id);
+    const auto feature_id = system->three_d_tiles.get_feature_id(subtile_handle, batch_id);
 
-    return {{global_layer_id, feature_id, tileset_handle, tile_index, batch_id}};
+    return {{global_layer_id, feature_id, tileset_handle, tile_index, subtile_handle, batch_id}};
 }
 
 } // namespace
@@ -784,7 +779,6 @@ void pick(
     assert(result_raw.position.has_value());
 
     auto info_opt = get_picking_info(system, result_raw.ref);
-
     if (!info_opt.has_value()) return;
 
     auto& info = info_opt.value();
@@ -799,8 +793,8 @@ void pick(
     result->mutable_three_d_tile()->mutable_position()->set_x(result_raw.position.value().x);
     result->mutable_three_d_tile()->mutable_position()->set_y(result_raw.position.value().y);
     result->mutable_three_d_tile()->mutable_position()->set_z(result_raw.position.value().z);
-    result->mutable_three_d_tile()->set_tile_url(
-        system->three_d_tiles.get_url_for_tile(info.tileset_handle, info.tile_index));
+    result->mutable_three_d_tile()->set_tile_url(system->three_d_tiles.get_url_for_subtile(
+        info.tileset_handle, info.tile_index, info.subtile_handle));
     result->mutable_three_d_tile()->set_data_texture_value(result_raw.data_texture_value);
 
     if (!info.feature_id.has_value() || info.feature_id->is_null())
@@ -812,7 +806,7 @@ void pick(
     for (unsigned int i = 0; i < attribute_count; ++i)
     {
         auto value_opt = system->three_d_tiles.get_attribute_value(
-            info.tileset_handle, info.tile_index, info.batch_id, i);
+            info.tileset_handle, info.subtile_handle, info.batch_id, i);
 
         if (!value_opt.has_value()) continue;
 
@@ -835,20 +829,23 @@ std::pair<size_t, size_t> make_typed_object_references(
 
     TilesetH tileset_handle = 0;
     LayerH layer_handle = 0;
-    uint64_t layer_id = 0;
-    bool is_visible = false;
+    std::optional<uint64_t> layer_id = std::nullopt;
 
     while (in_cursor < objs.size())
     {
         const auto& obj = objs[in_cursor];
         if (obj.system_id == system->system_picking_id)
         {
-            TilesetH new_tileset_handle = 0;
-            uint32_t tile_index = 0;
-            uint32_t batch_id = 0;
+            const auto ident_opt = system->three_d_tiles.get_owner_of_object_reference(obj);
+            if (!ident_opt.has_value())
+            {
+                in_cursor++;
+                continue;
+            }
 
-            ThreeDTilesSystem::extract_info_from_object_reference(
-                obj, &new_tileset_handle, &tile_index, &batch_id);
+            const TilesetH new_tileset_handle = ident_opt->first.tileset;
+            const SubtileH subtile_handle = ident_opt->first.subtile;
+            const uint32_t batch_id = ident_opt->second;
 
             if (new_tileset_handle != tileset_handle)
             {
@@ -856,18 +853,24 @@ std::pair<size_t, size_t> make_typed_object_references(
                 if (tileset_handle != 0)
                 {
                     layer_handle = system->three_d_tiles.get_layer_for_tileset(tileset_handle);
-                    is_visible = system->three_d_tiles.is_tileset_visible(tileset_handle);
-                    layer_id = system->layer_handles_to_global_id.at(layer_handle);
+                    if (system->three_d_tiles.is_tileset_visible(tileset_handle))
+                    {
+                        layer_id = system->layer_handles_to_global_id.at(layer_handle);
+                    }
+                    else
+                    {
+                        // Any invalid layer handle would also fall here.
+                        layer_id = std::nullopt;
+                    }
                 }
             }
 
-            if (is_visible && tileset_handle != 0)
+            if (layer_id.has_value() && tileset_handle != 0)
             {
-                auto feature_id =
-                    system->three_d_tiles.get_feature_id(tileset_handle, tile_index, batch_id);
+                auto feature_id = system->three_d_tiles.get_feature_id(subtile_handle, batch_id);
 
                 auto ref = output[out_cursor++].mutable_three_d_tiles();
-                ref->mutable_layer()->set_opaque(layer_id);
+                ref->mutable_layer()->set_opaque(layer_id.value());
                 if (feature_id.has_value() && !feature_id->is_null())
                 {
                     feature_id->to_proto(ref->mutable_feature_id());
@@ -899,12 +902,15 @@ std::optional<picking::FeatureReference> make_feature_reference(
         return std::nullopt;
     }
 
-    TilesetH tileset_handle = 0;
-    uint32_t tile_index = 0;
-    uint32_t batch_id = 0;
+    const auto ident_opt = system->three_d_tiles.get_owner_of_object_reference(obj);
+    if (!ident_opt.has_value())
+    {
+        return std::nullopt;
+    }
 
-    ThreeDTilesSystem::extract_info_from_object_reference(
-        obj, &tileset_handle, &tile_index, &batch_id);
+    const TilesetH tileset_handle = ident_opt->first.tileset;
+    const SubtileH subtile_handle = ident_opt->first.subtile;
+    const uint32_t batch_id = ident_opt->second;
 
     if (tileset_handle != 0)
     {
@@ -913,8 +919,7 @@ std::optional<picking::FeatureReference> make_feature_reference(
 
         if (layer)
         {
-            auto feature_id =
-                system->three_d_tiles.get_feature_id(tileset_handle, tile_index, batch_id);
+            auto feature_id = system->three_d_tiles.get_feature_id(subtile_handle, batch_id);
 
             if (feature_id.has_value() && !feature_id->is_null())
             {

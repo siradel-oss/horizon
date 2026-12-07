@@ -29,8 +29,15 @@ It is possible to set a linear transformation, which is applied to every tile, t
 
 {{< gallery-card "threeDTilesStyling" >}}
 
-## Supported extensions
+## Supported extensions for 3D Tiles 1.0
 
-**[`3DTILES_content_gltf`](https://github.com/CesiumGS/3d-tiles/tree/main/extensions/3DTILES_content_gltf)**: makes it possible to define a tile's content using a `glTF` or `GLB` file. This extension isn't required for `i3dm` tiles which natively supports embedded or external glTFs.
+* **[`3DTILES_content_gltf`](https://github.com/CesiumGS/3d-tiles/blob/main/extensions/3DTILES_content_gltf/README.md)**: makes it possible to define a tile's content using a `glTF` or `GLB` file.
+* **[`3DTILES_multiple_contents`](https://github.com/CesiumGS/3d-tiles/blob/main/extensions/3DTILES_multiple_contents/README.md)**: makes it possible for tiles to contain multiple content objects.
+* **[`SIRADEL_range_request`](SIRADEL_range_request.html)**: to serve 3D Tiles datasets using HTTP range requests, thus reducing the number of files on servers.
 
-**[`SIRADEL_range_request`](SIRADEL_range_request.html)**: to serve 3D Tiles datasets using HTTP range requests, thus reducing the number of files on servers.
+## 3D Tiles 1.1
+
+Support of version 1.1 of the 3D Tiles specification is experimental and only a subset of features is supported for now:
+
+- glTF content.
+- Multiple contents.

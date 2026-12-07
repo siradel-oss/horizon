@@ -36,7 +36,7 @@ void main()
 #endif
 
 #ifdef GLTF_PICKING
-    o_object_reference = hrz_instance_group.object_reference | uvec2(0, v_object_id + hrz_instance_group.object_id_offset);
+    o_object_reference = hrz_instance_group.object_reference + uvec2(0, v_object_id);
     o_depth_value.x = 1.0 / gl_FragCoord.w;
     o_depth_value.y = value;
 #endif

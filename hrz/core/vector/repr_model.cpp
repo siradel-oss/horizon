@@ -1342,7 +1342,7 @@ private:
             group_data.object_ids = {&geometry.object_ids[0], feature_id_count};
 
             tile->instance_group = hrz::model::create_instance_group(
-                cfg->model_prototype, tile->object_ref, tile->feature_ref, 0, group_data);
+                cfg->model_prototype, tile->object_ref, tile->feature_ref, group_data);
         }
 
         auto send_status_update_message = [&]()

@@ -220,12 +220,14 @@ void ThreeDTilesSystem::trigger_restyling(Tileset* tileset, bool reload_attribut
 }
 
 hrz::RenderRequest ThreeDTilesSystem::work_waiting_for_attributes(
-    const TilesetConfig& config,
+    const Tileset& tileset,
     const ThreeDTile& tile,
     ThreeDTile::Subtile& subtile,
     hrz::JobScheduler* js)
 {
     using AttributeStatus = ThreeDTile::Subtile::VectorDataAttributeStatus;
+
+    const auto& config = *tileset.config;
 
     switch (subtile.vector_data_attribute_status)
     {
@@ -233,11 +235,18 @@ hrz::RenderRequest ThreeDTilesSystem::work_waiting_for_attributes(
         {
             if (config.vector_data_layer_status == TilesetConfig::VectorDataLayerStatus::LOADED)
             {
+                subtile.vector_data_attribute_request_id =
+                    _vector_data_request_id_allocator.acquire_attributes_request_id({
+                        .tileset = tileset.handle,
+                        .tile = tile.index,
+                        .subtile = subtile.handle,
+                    });
                 _vector_data_channel.send(
                     hrz::vector_data::messages::RequestData{
-                        subtile.vector_data_attribute_request_id,
-                        config.vector_data_layer_request_id, subtile.batches_to_feature_ids,
-                        hrz::vector_data::DataKind::AttributeValues
+                        .request_id = subtile.vector_data_attribute_request_id.id,
+                        .load_layer_request_id = config.vector_data_layer_request_id.id,
+                        .feature_selection = subtile.batches_to_feature_ids,
+                        .data_kind = hrz::vector_data::DataKind::AttributeValues,
                     });
                 subtile.vector_data_attribute_status = AttributeStatus::LOADING;
             }
@@ -275,7 +284,10 @@ void ThreeDTilesSystem::release_attribute_request(ThreeDTile::Subtile& subtile)
     }
 
     _vector_data_channel.send(
-        hrz::vector_data::messages::ReleaseDataRequest{subtile.vector_data_attribute_request_id});
+        hrz::vector_data::messages::ReleaseDataRequest{
+            .request_id = subtile.vector_data_attribute_request_id.id
+        });
+    _vector_data_request_id_allocator.release(subtile.vector_data_attribute_request_id);
     subtile.vector_data_attribute_status =
         ThreeDTile::Subtile::VectorDataAttributeStatus::UNREQUESTED;
 }
@@ -335,14 +347,15 @@ hrz::RenderRequest ThreeDTilesSystem::start_style_job(
     const bool has_feature_ids = subtile.batches_to_feature_ids.has_any_attribute();
     if (!has_feature_ids)
     {
-        if (tile.range)
+        const auto& source = tile.contents.at(subtile.content_index);
+        if (source.range)
         {
             job_data.rng_seed = hrz::hash_values_static(
-                tile.uri, tile.range->offset, tile.range->length, config.rng_seed);
+                source.uri, source.range->offset, source.range->length, config.rng_seed);
         }
         else
         {
-            job_data.rng_seed = hrz::hash_values_static(tile.uri, config.rng_seed);
+            job_data.rng_seed = hrz::hash_values_static(source.uri, config.rng_seed);
         }
     }
     else
@@ -369,7 +382,7 @@ hrz::RenderRequest ThreeDTilesSystem::start_style_job(
 }
 
 hrz::RenderRequest ThreeDTilesSystem::start_styling_process(
-    const TilesetConfig& config,
+    const Tileset& tileset,
     ThreeDTile& tile,
     ThreeDTile::Subtile& subtile,
     bool reload_attribute_values,
@@ -379,6 +392,8 @@ hrz::RenderRequest ThreeDTilesSystem::start_styling_process(
     subtile.needs_attribute_reload = false;
 
     subtile.reset_styling_status(ctx.js);
+
+    const auto& config = *tileset.config;
 
     if (!config.has_style) return apply_default_style(subtile);
 
@@ -390,11 +405,11 @@ hrz::RenderRequest ThreeDTilesSystem::start_styling_process(
     if (reload_attribute_values) release_attribute_request(subtile);
 
     subtile.set_styling_status(ThreeDTile::StylingStatus::WAITING_FOR_ATTRIBUTES);
-    return work_waiting_for_attributes(config, tile, subtile, ctx.js);
+    return work_waiting_for_attributes(tileset, tile, subtile, ctx.js);
 }
 
 hrz::RenderRequest ThreeDTilesSystem::work_subtile_styling(
-    const Tileset* tileset,
+    const Tileset& tileset,
     ThreeDTile& tile,
     ThreeDTile::Subtile& subtile,
     const TilesetWorkContext& ctx)
@@ -411,12 +426,12 @@ hrz::RenderRequest ThreeDTilesSystem::work_subtile_styling(
         //  * a restyling has been requested.
         // So let's start or restart the styling process.
 
-        render_request |= start_styling_process(
-            *tileset->config, tile, subtile, subtile.needs_attribute_reload, ctx);
+        render_request |=
+            start_styling_process(tileset, tile, subtile, subtile.needs_attribute_reload, ctx);
     }
     else if (subtile.styling_status() == ThreeDTile::StylingStatus::WAITING_FOR_ATTRIBUTES)
     {
-        render_request |= work_waiting_for_attributes(*tileset->config, tile, subtile, ctx.js);
+        render_request |= work_waiting_for_attributes(tileset, tile, subtile, ctx.js);
     }
     else if (subtile.styling_status() == ThreeDTile::StylingStatus::WAITING_FOR_JOB)
     {
@@ -431,7 +446,9 @@ hrz::RenderRequest ThreeDTilesSystem::work_subtile_styling(
             }
             else
             {
-                HRZ_LOG_ERROR("Styling job error for tile \"{}\"", tile.uri);
+                HRZ_LOG_ERROR(
+                    "Styling job error for tile \"{}\"",
+                    tile.contents.at(subtile.content_index).uri);
                 subtile.reset_style();
                 hrz_jobs::cancel_job(ctx.js, subtile.style_job_ticket);
             }
@@ -445,29 +462,37 @@ hrz::RenderRequest ThreeDTilesSystem::work_subtile_styling(
 
 Tileset* ThreeDTilesSystem::find_tileset_for_layer_request(uint64_t vector_data_layer_request_id)
 {
-    return _tilesets.get_object(
-        VectorDataRequestId::tileset_handle_of(vector_data_layer_request_id));
+    const VectorDataLayerRequestId request{vector_data_layer_request_id};
+    if (auto owner = _vector_data_request_id_allocator.get_owner(request); owner.has_value())
+    {
+        return _tilesets.get_object(owner->root_tileset);
+    }
+    return nullptr;
 }
 
 ThreeDTilesSystem::AttributeRequestTarget ThreeDTilesSystem::find_subtile_for_attribute_request(
     uint64_t attribute_request_id)
 {
-    const auto id = VectorDataRequestId::decode(attribute_request_id);
-    auto tileset = _tilesets.get_object(id.tileset_handle);
+    const VectorDataAttributesRequestId request{attribute_request_id};
+    const auto owner_opt = _vector_data_request_id_allocator.get_owner(request);
+    if (!owner_opt.has_value()) return {};
 
+    const auto owner = owner_opt.value();
+
+    auto* tileset = _tilesets.get_object(owner.tileset);
     if (tileset == nullptr) return {};
 
-    if (id.tile_index >= tileset->tiles.size()) return {};
+    if (owner.tile >= tileset->tiles.size()) return {};
+    auto* tile = &tileset->tiles.at(owner.tile);
 
-    auto& tile = tileset->tiles.at(id.tile_index);
+    auto* subtile = _subtile_pool.get_object(owner.subtile);
+    if (!subtile) return {};
 
-    if (id.subtile_index >= tile.subtiles.size()) return {};
-
-    return {tileset, &tile, _subtile_pool.get_object(tile.subtiles.at(id.subtile_index))};
+    return {tileset, tile, subtile};
 }
 
 void ThreeDTilesSystem::apply_attribute_data(
-    Tileset& tileset,
+    const Tileset& tileset,
     ThreeDTile& tile,
     ThreeDTile::Subtile& subtile,
     hrz::vector_data::messages::DataUpdate& message,
@@ -489,7 +514,8 @@ void ThreeDTilesSystem::apply_attribute_data(
     }
     else
     {
-        HRZ_LOG_ERROR("Attribute request error for tile \"{}\"", tile.uri);
+        HRZ_LOG_ERROR(
+            "Attribute request error for tile \"{}\"", tile.contents.at(subtile.content_index).uri);
         subtile.vector_data_attribute_status =
             ThreeDTile::Subtile::VectorDataAttributeStatus::ERROR;
     }
@@ -498,7 +524,7 @@ void ThreeDTilesSystem::apply_attribute_data(
 }
 
 void ThreeDTilesSystem::on_attribute_reply(
-    Tileset& tileset,
+    const Tileset& tileset,
     ThreeDTile& tile,
     ThreeDTile::Subtile& subtile,
     hrz::JobScheduler* js)
@@ -511,7 +537,7 @@ void ThreeDTilesSystem::on_attribute_reply(
         return;
     }
 
-    work_waiting_for_attributes(*tileset.config, tile, subtile, js);
+    work_waiting_for_attributes(tileset, tile, subtile, js);
 }
 
 void ThreeDTilesSystem::work_attribute_messages(const WorkContext& ctx)
@@ -570,7 +596,7 @@ void ThreeDTilesSystem::work_attribute_messages(const WorkContext& ctx)
 }
 
 hrz::RenderRequest ThreeDTilesSystem::work_tile_styling(
-    const Tileset* tileset,
+    const Tileset& tileset,
     ThreeDTile& tile,
     const TilesetWorkContext& ctx)
 {

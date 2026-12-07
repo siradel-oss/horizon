@@ -18,7 +18,7 @@ namespace hrz_mapbox
 struct ExpressionContext
 {
     // For logging
-    const char* mapbox_layer_id;
+    std::string_view mapbox_layer_id;
 
     std::vector<Node> nodes;
     std::vector<hrz_proto::Palette> palettes;
@@ -30,7 +30,7 @@ struct ExpressionContext
     VectorSource::AttributeMap* attributes;
 
     // Creates an unused node at index 0 so that we can use the index 0 to mean "no node".
-    ExpressionContext(const char* mapbox_layer_name, VectorSource::AttributeMap* attributes) :
+    ExpressionContext(std::string_view mapbox_layer_name, VectorSource::AttributeMap* attributes) :
         mapbox_layer_id(mapbox_layer_name), attributes(attributes)
     {
         nodes.resize(1);

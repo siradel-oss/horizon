@@ -61,7 +61,6 @@ private:
     std::vector<my::VertexInputStream> _streams;
     bool _has_normals;
 
-    uint32_t _object_id_offset{};
     picking::ObjectReference _object_reference;
     picking::FeatureReference _feature_reference;
 
@@ -83,7 +82,6 @@ protected:
 
 public:
     ModelGeometry(
-        uint32_t object_id_offset,
         const picking::ObjectReference& object_reference,
         const picking::FeatureReference& feature_reference);
     virtual ~ModelGeometry() = default;
@@ -138,7 +136,6 @@ class BatchedModelGeometry : public ModelGeometry
 public:
     BatchedModelGeometry(
         ModelPrototype* proto,
-        uint32_t object_id_offset,
         const picking::ObjectReference& object_reference,
         const picking::FeatureReference& feature_reference,
         size_t batch_length,

@@ -57,7 +57,6 @@ class InstanceGroup
 
 public:
     InstanceGroup(
-        uint32_t object_id_offset,
         const picking::ObjectReference& obj_ref,
         const picking::FeatureReference& feature_ref,
         const monitoring::ResourceOwner& resource_owner,

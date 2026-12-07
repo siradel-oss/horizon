@@ -9,6 +9,8 @@
 #include "hrz/core/jobs/jobs_tickets.h"
 #include "hrz/core/jobs/three_d_tiles_jobs_params.h"
 #include "hrz/core/render/context.h"
+#include "hrz/core/three_d_tiles/ids_allocators.h"
+#include "hrz/core/three_d_tiles/system.h"
 
 #include <algorithm>
 #include <cassert>
@@ -17,20 +19,15 @@ namespace hrz::three_d_tiles
 {
 
 void ThreeDTile::add_loaded_subtile(
-    SubtilePool& subtile_pool,
+    const ContentWorkContext& ctx,
     const Tileset& tileset,
-    Subtile&& subtile,
-    SubtileIdentification* subtile_ident)
+    uint32_t content_index,
+    Subtile&& subtile)
 {
     const auto* config = tileset.config;
 
-    subtile.vector_data_attribute_request_id =
-        VectorDataRequestId{
-            .tileset_handle = tileset.vector_data_attribute_request_id,
-            .tile_index = index,
-            .subtile_index = (uint32_t)subtiles.size(),
-        }
-            .encode();
+    assert(content_index < contents.size());
+    subtile.content_index = content_index;
 
     subtile.attribute_values.reserve(config->attributes.size());
     for (unsigned int i = 0; i < config->attributes.size(); ++i)
@@ -38,17 +35,36 @@ void ThreeDTile::add_loaded_subtile(
         subtile.attribute_values.emplace_back(std::nullopt);
     }
 
-    subtile.batch_id_offset = subtile_ident->batch_id_offset;
-    subtile_ident->batch_id_offset += subtile.batch_length;
-
     // If the batch length is 0, all the geometry takes on the same style.
     const size_t color_count = std::max((uint32_t)1, subtile.batch_length);
     subtile.per_batch_color.resize(color_count, lm::ubvec4{0xff});
     subtile.has_transparent_batch = false;
 
     assert(subtile._load_status == Subtile::LoadStatus::LOADING);
-    subtiles.push_back(subtile_pool.alloc(std::move(subtile)));
+
+    const auto handle = ctx.subtile_pool->alloc(std::move(subtile));
+    subtiles.push_back(handle);
     _subtiles_left_to_load += 1;
+
+    // "subtile" IS NOT VALID BEYOND THIS POINT!!!
+    // We do final initialization here, that needs the handle.
+
+    auto* subtile_in_place = ctx.subtile_pool->get_object(handle);
+    subtile_in_place->handle = handle;
+
+    const uint64_t base = ctx.object_reference_range_allocator->allocate(
+        subtile_in_place->batch_length,
+        {
+            .tileset = tileset.handle,
+            .tile = this->index,
+            .subtile = subtile_in_place->handle,
+        });
+
+    subtile_in_place->feature_reference =
+        hrz::picking::FeatureReference(ctx.system_picking_id, tileset.config->layer_handle);
+
+    subtile_in_place->object_reference =
+        ThreeDTilesSystem::make_object_reference_base(ctx.system_picking_id, base);
 }
 
 void ThreeDTile::set_subtile_load_status(Subtile& subtile, Subtile::LoadStatus status)
@@ -62,7 +78,7 @@ void ThreeDTile::set_subtile_load_status(Subtile& subtile, Subtile::LoadStatus s
     if (subtile._load_status == Subtile::LoadStatus::LOADING) _subtiles_left_to_load += 1;
 }
 
-void ThreeDTile::clear_subtiles(SubtilePool& subtile_pool)
+void ThreeDTile::clear_unloaded_subtiles(SubtilePool& subtile_pool)
 {
     for (auto handle : subtiles)
     {
@@ -107,8 +123,16 @@ ThreeDTile ThreeDTile::from_descriptor(
 
     tile.geometric_error = descriptor_tile.geometric_error;
 
-    tile.uri = std::move(descriptor_tile.uri);
-    tile.range = std::move(descriptor_tile.range);
+    tile.contents.reserve(descriptor_tile.contents.size());
+    for (auto& descriptor_content : descriptor_tile.contents)
+    {
+        if (descriptor_content.uri.empty()) continue;
+
+        tile.contents.push_back({
+            .uri = std::move(descriptor_content.uri),
+            .range = std::move(descriptor_content.range),
+        });
+    }
 
     tile._load_status = ThreeDTile::LoadStatus::UNLOADED;
     tile.render_children_in.reset();
@@ -125,7 +149,9 @@ ThreeDTile ThreeDTile::from_descriptor(
 
     tile.bounding_volume = descriptor_tile.bounding_volume;
     tile.viewer_bounding_volume_index = descriptor_tile.viewer_bounding_volume_index;
-    tile.horizon_occlusion_point = descriptor_tile.horizon_occlusion_point;
+    tile.horizon_occlusion_point = descriptor_tile.contents.size() == 1
+        ? descriptor_tile.contents.front().horizon_occlusion_point
+        : descriptor_tile.horizon_occlusion_point;
 
     tile.has_unsupported_subtiles = false;
     tile._subtiles_left_to_load = 0;

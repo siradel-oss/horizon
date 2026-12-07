@@ -101,6 +101,11 @@ struct ObjectReference
     {
         return lm::uvec2(make_layer_id(system_id, complementary_id), object_id);
     }
+
+    inline uint64_t to_packed() const
+    {
+        return make_packed_object_reference(system_id, complementary_id, object_id);
+    }
 };
 
 // Feature references uniquely identify a feature in a specific layer.

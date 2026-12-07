@@ -32,10 +32,10 @@ public:
         lm::vec3 quantized_position_scale;
         int32_t clip_id;
         lm::uvec2 object_reference;
-        uint32_t object_id_offset;
+        float feature_color_blend_strength;
         uint32_t feature_color_blend_mode;
         lm::uvec3 feature_reference;
-        float feature_color_blend_strength;
+        uint32_t _padding[1];
 
         bool operator !=(const UniformData& other) const
         {
@@ -47,7 +47,6 @@ public:
                 || clip_id != other.clip_id
                 || feature_color_blend_mode != other.feature_color_blend_mode
                 || feature_color_blend_strength != other.feature_color_blend_strength
-                || object_id_offset != other.object_id_offset
                 || object_reference != other.object_reference
                 || feature_reference != other.feature_reference;
         }

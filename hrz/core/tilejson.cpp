@@ -25,37 +25,33 @@ enum class TileJsonVersion
     Latest = V3_0_0,
 };
 
-TileJsonVersion get_tilejson_version(const char* version_string)
+TileJsonVersion get_tilejson_version(const rapidjson::Value& doc)
 {
-    if (std::strcmp(version_string, "1.0.0") == 0)
+    const auto raw_version = json::get_str(doc, "tilejson");
+    if (!raw_version.has_value())
     {
-        return TileJsonVersion::V1_0_0;
+        HRZ_LOG_WARNING(
+            "TileJSON file is missing a 'tilejson' version field. We'll try to parse it anyway. "
+            "Expect bugs.");
+        return TileJsonVersion::Latest;
     }
-    else if (std::strcmp(version_string, "2.0.0") == 0)
+
+    static constexpr json::EnumVariant<TileJsonVersion> kVersionVariants[] = {
+        {"1.0.0", TileJsonVersion::V1_0_0}, {"2.0.0", TileJsonVersion::V2_0_0},
+        {"2.0.1", TileJsonVersion::V2_0_1}, {"2.1.0", TileJsonVersion::V2_1_0},
+        {"2.2.0", TileJsonVersion::V2_2_0}, {"3.0.0", TileJsonVersion::V3_0_0},
+    };
+
+    const auto version = json::get_str_enum<TileJsonVersion>(doc, "tilejson", kVersionVariants);
+    if (version.has_value())
     {
-        return TileJsonVersion::V2_0_0;
-    }
-    else if (std::strcmp(version_string, "2.0.1") == 0)
-    {
-        return TileJsonVersion::V2_0_1;
-    }
-    else if (std::strcmp(version_string, "2.1.0") == 0)
-    {
-        return TileJsonVersion::V2_1_0;
-    }
-    else if (std::strcmp(version_string, "2.2.0") == 0)
-    {
-        return TileJsonVersion::V2_2_0;
-    }
-    else if (std::strcmp(version_string, "3.0.0") == 0)
-    {
-        return TileJsonVersion::V3_0_0;
+        return *version;
     }
     else
     {
         HRZ_LOG_WARNING(
             "Unknown TileJSON version \"{}\". We'll try to parse anyway. Expect bugs.",
-            version_string);
+            raw_version.value());
         return TileJsonVersion::Latest;
     }
 }
@@ -77,25 +73,8 @@ std::optional<TileJsonInfo> parse_tilejson(
         return std::nullopt;
     }
 
-    auto tilejson_version = TileJsonVersion::Latest;
-    auto tilejson_version_string = hrz::json::get_str_or(doc, "tilejson", "");
-    if (std::strcmp(tilejson_version_string, "") == 0)
-    {
-        HRZ_LOG_WARNING(
-            "TileJSON file is missing a 'tilejson' version field. We'll try to parse it anyway. "
-            "Expect bugs.");
-    }
-    else
-    {
-        tilejson_version = get_tilejson_version(tilejson_version_string);
-    }
-
-    bool use_tms_tile_coords = false;
-    auto scheme = hrz::json::get_str_or(doc, "scheme", "");
-    if (std::strcmp(scheme, "tms") == 0)
-    {
-        use_tms_tile_coords = true;
-    }
+    const auto tilejson_version = get_tilejson_version(doc);
+    const bool use_tms_tile_coords = hrz::json::get_str(doc, "scheme") == "tms";
 
     std::vector<std::string> url_patterns;
     if (doc.HasMember("tiles") && doc["tiles"].IsArray())
@@ -103,9 +82,9 @@ std::optional<TileJsonInfo> parse_tilejson(
         const auto& patterns = doc["tiles"].GetArray();
         for (const auto& pattern : patterns)
         {
-            if (pattern.IsString())
+            if (const auto str = json::as_str(pattern); str.has_value())
             {
-                url_patterns.push_back(base_url.derive(pattern.GetString()));
+                url_patterns.push_back(base_url.derive(*str));
             }
         }
     }
@@ -180,8 +159,7 @@ std::optional<TileJsonInfo> parse_tilejson(
         }
     }
 
-    std::string attribution = hrz::json::get_str_or(doc, "attribution", "");
-
+    std::string attribution{hrz::json::get_str_or(doc, "attribution", "")};
     return {{bounds, min_level, max_level, std::move(url_patterns), std::move(attribution)}};
 }
 

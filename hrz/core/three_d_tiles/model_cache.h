@@ -44,6 +44,8 @@ public:
         hrz::model::ModelMaterialH material;
     };
 
+    using Key = uint64_t;
+
 private:
     struct ModelPrototypeRef
     {
@@ -64,10 +66,10 @@ private:
         uint32_t ref_count = 0;
     };
 
-    hrz::flat_hash_map<uint64_t, ModelPrototypeRef> _model_uris_to_prototypes;
+    hrz::flat_hash_map<Key, ModelPrototypeRef> _model_uris_to_prototypes;
 
 public:
-    uint64_t ref(
+    Key ref(
         std::string_view uri,
         const hrz::BaseUrl& base_url,
         const hrz::HttpHeaders& headers,
@@ -76,11 +78,11 @@ public:
         uint32_t request_priority,
         hrz::monitoring::ResourceOwner resource_owner);
 
-    void unref(uint64_t hash);
+    void unref(Key hash);
 
-    std::optional<ModelCache::ModelStatus> get_model_status(uint64_t hash) const;
+    std::optional<ModelCache::ModelStatus> get_model_status(Key hash) const;
 
-    std::optional<ModelParts> get_model_parts(uint64_t hash) const;
+    std::optional<ModelParts> get_model_parts(Key hash) const;
 
     void work(
         hrz::AssetsLoader* al,

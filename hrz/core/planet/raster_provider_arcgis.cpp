@@ -510,23 +510,23 @@ private:
         }
 
         std::map<uint32_t, double> source_lods;
-        std::map<uint32_t, const char*> source_lod_names;
+        std::map<uint32_t, std::string_view> source_lod_names;
 
         for (auto& lod : lods_json.GetArray())
         {
-            int level = hrz::json::get_int_or(lod, "level", -1);
+            const int level = hrz::json::get_int_or(lod, "level", -1);
             if (level < (int)declared_min_lod || level > (int)declared_max_lod) continue;
 
-            double resolution = hrz::json::get_double_or(
+            const double resolution = hrz::json::get_double_or(
                 lod, "resolution", std::numeric_limits<double>::quiet_NaN());
             if (std::isnan(resolution)) continue;
 
             source_lods[level] = resolution;
 
-            auto lod_name = hrz::json::get_str_or(lod, "levelValue", nullptr);
-            if (lod_name != nullptr)
+            const auto lod_name = hrz::json::get_str(lod, "levelValue");
+            if (lod_name.has_value())
             {
-                source_lod_names[level] = lod_name;
+                source_lod_names[level] = lod_name.value();
             }
         }
 
@@ -544,10 +544,10 @@ private:
 
         std::vector<std::string> lod_names;
 
-        for (auto& it : source_lods)
+        for (const auto& it : source_lods)
         {
-            auto lod = it.first;
-            auto resolution = it.second;
+            const auto lod = it.first;
+            const auto resolution = it.second;
 
             if (is_first_lod)
             {
@@ -566,24 +566,24 @@ private:
                 }
             }
 
-            auto name_it = source_lod_names.find(lod);
+            const auto name_it = source_lod_names.find(lod);
             if (name_it == source_lod_names.end())
             {
                 lod_names.push_back(std::to_string(lod));
             }
             else
             {
-                lod_names.push_back({name_it->second});
+                lod_names.emplace_back(name_it->second);
             }
 
             previous_lod = lod;
             previous_resolution = resolution;
         }
 
-        uint32_t max_lod = previous_lod;
+        const uint32_t max_lod = previous_lod;
 
-        uint64_t tile_count_at_min_lod = (uint64_t)1 << min_lod;
-        uint64_t tile_count_at_max_lod = (uint64_t)1 << max_lod;
+        const uint64_t tile_count_at_min_lod = (uint64_t)1 << min_lod;
+        const uint64_t tile_count_at_max_lod = (uint64_t)1 << max_lod;
         lm::dvec2 bounds_max = {
             origin.x + tile_count_at_min_lod * tile_size * min_lod_resolution,
             origin.y - tile_count_at_min_lod * tile_size * min_lod_resolution,
@@ -592,11 +592,11 @@ private:
         std::optional<lm::dbbox2> full_extent = std::nullopt;
         if (!full_extent_json.IsNull())
         {
-            double nan = std::numeric_limits<double>::quiet_NaN();
-            double x_min = hrz::json::get_double_or(full_extent_json, "xmin", nan);
-            double y_min = hrz::json::get_double_or(full_extent_json, "ymin", nan);
-            double x_max = hrz::json::get_double_or(full_extent_json, "xmax", nan);
-            double y_max = hrz::json::get_double_or(full_extent_json, "ymax", nan);
+            static constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+            const double x_min = hrz::json::get_double_or(full_extent_json, "xmin", nan);
+            const double y_min = hrz::json::get_double_or(full_extent_json, "ymin", nan);
+            const double x_max = hrz::json::get_double_or(full_extent_json, "xmax", nan);
+            const double y_max = hrz::json::get_double_or(full_extent_json, "ymax", nan);
 
             if (!std::isnan(x_min) && !std::isnan(y_min) && !std::isnan(x_max) && !std::isnan(y_max)
                 && x_max > x_min && y_max > y_min)

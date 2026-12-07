@@ -87,6 +87,7 @@ TilesetH ThreeDTilesSystem::add_tileset(
     auto* tileset = _tilesets.get_object(handle);
     _root_tilesets.insert(handle);
 
+    tileset->handle = handle;
     tileset->owned_config = std::make_unique<TilesetConfig>();
     auto* config = tileset->owned_config.get();
 
@@ -122,7 +123,8 @@ TilesetH ThreeDTilesSystem::add_tileset(
         config->attributes, [](const hrz::three_d_tiles::AttributeConfig& attribute)
         { return attribute.has_vector_data_layer_source(); });
     config->vector_data_layer_id = 0;
-    config->vector_data_layer_request_id = VectorDataRequestId::for_layer(handle);
+    config->vector_data_layer_request_id =
+        _vector_data_request_id_allocator.acquire_layer_request_id({.root_tileset = handle});
     config->vector_data_layer_status = TilesetConfig::VectorDataLayerStatus::UNREQUESTED;
     config->renew_vector_data_layer_request = true;
     config->style_ast = std::make_shared<hrz::style::FlatAst>();
@@ -145,7 +147,6 @@ TilesetH ThreeDTilesSystem::add_tileset(
         {hrz::monitoring::systems::ThreeDTilesLayers, global_layer_id});
     tileset->url = url;
     tileset->base_url = {url, preserve_query_parameters};
-    tileset->vector_data_attribute_request_id = handle;
     tileset->status = Tileset::Status::LOADING_DESCRIPTOR;
 
     tileset->requests_count_metric = hrz::metrics::MetricDesc(
@@ -161,12 +162,13 @@ TilesetH ThreeDTilesSystem::add_tileset(
 Tileset* ThreeDTilesSystem::get_tileset(TilesetH handle, bool allow_external_tilesets)
 {
     auto tileset = _tilesets.get_object(handle);
-
     if (tileset == nullptr)
     {
         HRZ_LOG_WARNING("Unknown tileset handle: {}", handle);
         return nullptr;
     }
+
+    assert(tileset->handle == handle);
 
     if (!tileset->is_root() && !allow_external_tilesets)
     {
@@ -307,6 +309,9 @@ hrz::RenderRequest ThreeDTilesSystem::work(
         .attributions = attributions,
         .model_cache = &_model_cache,
         .subtile_pool = &_subtile_pool,
+        .vector_data_request_id_allocator = &_vector_data_request_id_allocator,
+        .object_reference_range_allocator = &_object_reference_range_allocator,
+        .system_picking_id = _system_picking_id,
     };
     _content_work_ctx = content_work_ctx;
 
@@ -371,7 +376,10 @@ LayerH ThreeDTilesSystem::get_layer_for_tileset(TilesetH tileset_handle)
     return tileset->config->layer_handle;
 }
 
-std::string ThreeDTilesSystem::get_url_for_tile(TilesetH tileset_handle, uint32_t tile_index)
+std::string ThreeDTilesSystem::get_url_for_subtile(
+    TilesetH tileset_handle,
+    uint32_t tile_index,
+    SubtileH subtile_handle)
 {
     auto tileset = _tilesets.get_object(tileset_handle);
 
@@ -387,9 +395,11 @@ std::string ThreeDTilesSystem::get_url_for_tile(TilesetH tileset_handle, uint32_
         return "";
     }
 
-    const auto& tile = tileset->tiles.at(tile_index);
+    const auto* subtile = _subtile_pool.get_object(subtile_handle);
+    if (subtile == nullptr) return "";
 
-    return tileset->base_url.derive(tile.uri);
+    const auto& tile = tileset->tiles.at(tile_index);
+    return tileset->base_url.derive(tile.contents.at(subtile->content_index).uri);
 }
 
 unsigned int ThreeDTilesSystem::get_attribute_count(TilesetH tileset_handle)

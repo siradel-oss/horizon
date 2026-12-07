@@ -315,10 +315,12 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::I3dmContent::load_content(
     const ContentWorkContext& ctx,
     const Tileset& tileset,
     const ThreeDTile& tile,
+    uint32_t content_index,
     const hrz::blobs::BlobHandle& tile_data_blob,
-    const ThreeDTile::SubtileIdentification& ident,
     ModelCache& model_cache)
 {
+    const auto& source = tile.contents.at(content_index);
+
     const auto tile_data = tile_data_blob.get_data();
     const size_t tile_data_size = tile_data.size();
 
@@ -331,7 +333,7 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::I3dmContent::load_content(
     if (tile_data_size < header_size)
     {
         HRZ_LOG_ERROR(
-            "Not enough data received for i3dm tile \"{}\": {}", tile.uri, tile_data_size);
+            "Not enough data received for i3dm tile \"{}\": {}", source.uri, tile_data_size);
         return std::nullopt;
     }
 
@@ -340,7 +342,7 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::I3dmContent::load_content(
     const auto format_version = hrz::read_le_unsafe<uint32_t>(header_data, 4);
     if (format_version != 1)
     {
-        HRZ_LOG_ERROR("Unsupported i3dm version in tile \"{}\": {}", tile.uri, format_version);
+        HRZ_LOG_ERROR("Unsupported i3dm version in tile \"{}\": {}", source.uri, format_version);
         return std::nullopt;
     }
 
@@ -348,7 +350,7 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::I3dmContent::load_content(
     if (declared_size != tile_data_size)
     {
         HRZ_LOG_ERROR(
-            "Wrong i3dm size in tile \"{}\": Expected {}, received {}", tile.uri, declared_size,
+            "Wrong i3dm size in tile \"{}\": Expected {}, received {}", source.uri, declared_size,
             tile_data_size);
         return std::nullopt;
     }
@@ -364,7 +366,7 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::I3dmContent::load_content(
 
     if (header_size + feature_table_json_size + feature_table_bin_size > tile_data_size)
     {
-        HRZ_LOG_ERROR("Invalid i3dm header in tile \"{}\"", tile.uri);
+        HRZ_LOG_ERROR("Invalid i3dm header in tile \"{}\"", source.uri);
         return std::nullopt;
     }
 
@@ -382,7 +384,7 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::I3dmContent::load_content(
         feature_table_bin_size);
     if (!decode_i3dm_feature_table(&subtile, feature_table_json_data, feature_table_bin_blob))
     {
-        HRZ_LOG_ERROR("Could not decode feature table of i3dm tile \"{}\"", tile.uri);
+        HRZ_LOG_ERROR("Could not decode feature table of i3dm tile \"{}\"", source.uri);
         return std::nullopt;
     }
 
@@ -401,9 +403,6 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::I3dmContent::load_content(
             hrz_jobs::add_job_decode_three_d_tiles_batch_table(ctx.js, std::move(params), owner);
     }
 
-    content._object_reference = ident.object_reference;
-    content._feature_reference = ident.feature_reference;
-
     content._draw_prps = config->inherited_draw_prps;
     content._draw_prps.transform = get_axis_swap_transform(tileset.gltf_up_axis);
 
@@ -414,7 +413,7 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::I3dmContent::load_content(
 
         if (!gltf_size.has_value() || *gltf_size > gltf_span.size())
         {
-            HRZ_LOG_ERROR("Invalid embedded glTF size in i3dm tile \"{}\"", tile.uri);
+            HRZ_LOG_ERROR("Invalid embedded glTF size in i3dm tile \"{}\"", source.uri);
             return std::nullopt;
         }
 
@@ -422,18 +421,18 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::I3dmContent::load_content(
             hrz::unsafe("Offset and size are checked above"), ctx.ba, tile_data_blob, gltf_offset,
             *gltf_size);
 
-        content._model_uri_hash = std::nullopt;
+        content._model_cache_key = std::nullopt;
         content._prototype = hrz::model::create_from_gltf_blob(
-            ctx.ba, ctx.attributions, gltf_blob, tile.uri, tileset.base_url.derive_base(tile.uri),
-            gltf_offset, config->headers, config->additional_attribution,
-            config->get_request_queue(),
+            ctx.ba, ctx.attributions, gltf_blob, source.uri,
+            tileset.base_url.derive_base(source.uri), gltf_offset, config->headers,
+            config->additional_attribution, config->get_request_queue(),
             hrz::combine_loading_priorities(
                 config->loading_priority, std::numeric_limits<uint16_t>::max()),
             owner);
     }
     else if (gltf_format == 0) // External glTF
     {
-        const hrz::BaseUrl i3dm_base_url = tileset.base_url.derive_base(tile.uri);
+        const hrz::BaseUrl i3dm_base_url = tileset.base_url.derive_base(source.uri);
         const auto gltf_blob = hrz::blobs::make_sub_blob(
             hrz::unsafe("Component sizes are checked against tile size"), ctx.ba, tile_data_blob,
             gltf_offset);
@@ -444,13 +443,13 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::I3dmContent::load_content(
         const uint32_t request_priority = hrz::combine_loading_priorities(
             config->loading_priority, std::numeric_limits<uint16_t>::max());
 
-        content._model_uri_hash = model_cache.ref(
+        content._model_cache_key = model_cache.ref(
             full_uri, i3dm_base_url, config->headers, config->additional_attribution,
             config->get_request_queue(), request_priority, owner);
     }
     else
     {
-        HRZ_LOG_ERROR("Invalid glTF format specifier in i3dm tile \"{}\"", tile.uri);
+        HRZ_LOG_ERROR("Invalid glTF format specifier in i3dm tile \"{}\"", source.uri);
         return std::nullopt;
     }
 
@@ -494,7 +493,7 @@ void ThreeDTile::I3dmContent::create_instance_group(
     const ThreeDTile::Subtile& subtile,
     const TilesetConfig* tileset_config)
 {
-    if (!_model_uri_hash.has_value())
+    if (!_model_cache_key.has_value())
     {
         _geometry = {hrz::model::create_instanced_model_geometry(_prototype)};
         _material = {hrz::model::create_model_material(_prototype, {})};
@@ -514,7 +513,7 @@ void ThreeDTile::I3dmContent::create_instance_group(
     group_data.normals = _normal_data;
 
     _instance_group = hrz::model::create_instance_group(
-        _prototype, _object_reference, _feature_reference, subtile.batch_id_offset, group_data);
+        _prototype, subtile.object_reference, subtile.feature_reference, group_data);
 
     hrz::model::set_instance_group_selection(
         _prototype, _instance_group.value(), tileset_config->selected_feature_ids);
@@ -536,16 +535,16 @@ ThreeDTile::ContentLoadStatusUpdate ThreeDTile::I3dmContent::work_loading(
     const ThreeDTile::Subtile& subtile,
     const TilesetConfig* tileset_config)
 {
-    if (_prototype == nullptr && _model_uri_hash.has_value())
+    if (_prototype == nullptr && _model_cache_key.has_value())
     {
-        const auto status = ctx.model_cache->get_model_status(_model_uri_hash.value());
+        const auto status = ctx.model_cache->get_model_status(_model_cache_key.value());
         if (!status.has_value() || *status == ModelCache::ModelStatus::ERROR)
         {
             return ContentLoadStatusUpdate::ERROR;
         }
         else if (*status == ModelCache::ModelStatus::LOADED)
         {
-            const auto parts = ctx.model_cache->get_model_parts(_model_uri_hash.value());
+            const auto parts = ctx.model_cache->get_model_parts(_model_cache_key.value());
             if (!parts.has_value())
             {
                 return ContentLoadStatusUpdate::ERROR;
@@ -637,10 +636,10 @@ void ThreeDTile::I3dmContent::unload(
         _instance_group = std::nullopt;
     }
 
-    if (_model_uri_hash.has_value())
+    if (_model_cache_key.has_value())
     {
-        ctx.model_cache->unref(_model_uri_hash.value());
-        _model_uri_hash = std::nullopt;
+        ctx.model_cache->unref(_model_cache_key.value());
+        _model_cache_key = std::nullopt;
     }
     else if (_prototype)
     {

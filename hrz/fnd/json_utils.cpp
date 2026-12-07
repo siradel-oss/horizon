@@ -18,7 +18,7 @@ size_t copy_array_values(std::span<int> values, const rapidjson::Value& array, i
         }
     }
 
-    size_t num_copied_values = index;
+    const size_t num_copied_values = index;
     for (size_t i = index; i < values.size(); ++i)
     {
         values[i] = default_value;
@@ -42,7 +42,7 @@ size_t copy_array_values(
         }
     }
 
-    size_t num_copied_values = index;
+    const size_t num_copied_values = index;
     for (size_t i = index; i < values.size(); ++i)
     {
         values[i] = default_value;
@@ -66,7 +66,7 @@ size_t copy_array_values(
         }
     }
 
-    size_t num_copied_values = index;
+    const size_t num_copied_values = index;
     for (size_t i = index; i < values.size(); ++i)
     {
         values[i] = default_value;

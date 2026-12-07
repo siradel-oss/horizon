@@ -11,7 +11,6 @@ namespace hrz::model
 {
 
 InstanceGroup::InstanceGroup(
-    uint32_t object_id_offset,
     const picking::ObjectReference& obj_ref,
     const picking::FeatureReference& feature_ref,
     const monitoring::ResourceOwner& resource_owner,
@@ -31,7 +30,6 @@ InstanceGroup::InstanceGroup(
         resource_owner,
         {{"contents", "instance feature IDs"}, {"model URI", model_uri}})
 {
-    _ubo_data.object_id_offset = object_id_offset;
     _ubo_data.object_reference = obj_ref.to_uvec2();
     _ubo_data.feature_reference = feature_ref.to_uvec3();
 }
@@ -351,11 +349,10 @@ InstanceGroupH create_instance_group(
     ModelPrototype* proto,
     const picking::ObjectReference& obj_ref,
     const picking::FeatureReference& feature_ref,
-    uint32_t object_id_offset,
     const InstanceGroupData& data)
 {
     const uint64_t handle = proto->instance_group_pool.alloc(
-        object_id_offset, obj_ref, feature_ref, proto->resource_owner, proto->descriptor_uri);
+        obj_ref, feature_ref, proto->resource_owner, proto->descriptor_uri);
     auto* group = proto->instance_group_pool.get_object(handle);
     group->set_data(proto, data);
     return InstanceGroupH{handle};

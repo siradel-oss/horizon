@@ -8,6 +8,7 @@
 #include "hrz/core/model/descriptor.h"
 #include "hrz/core/model/model.h"
 #include "hrz/core/model/resources/resource.h"
+#include "hrz/core/model/ubo_defs.h"
 #include "hrz/protocol/3d_model/material.pb.h"
 
 namespace hrz::model

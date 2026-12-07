@@ -323,7 +323,7 @@ void _parse_gltf_mesh(const rapidjson::Value& mesh_json, ModelDescriptor* descri
     descriptor->meshes.push_back(ModelDescriptor::Mesh{prim_first, prim_count});
 }
 
-my::VertexFormat _get_vertex_format(int type, const char* layout, bool normalized)
+my::VertexFormat _get_vertex_format(int type, std::string_view layout, bool normalized)
 {
     constexpr uint32_t INT8 = 5120;
     constexpr uint32_t UINT8 = 5121;
@@ -334,7 +334,7 @@ my::VertexFormat _get_vertex_format(int type, const char* layout, bool normalize
 
     std::optional<my::VertexFormat> format;
 
-    if (strcmp(layout, "SCALAR") == 0)
+    if (layout == "SCALAR")
     {
         switch (type)
         {
@@ -347,7 +347,7 @@ my::VertexFormat _get_vertex_format(int type, const char* layout, bool normalize
             default:;
         }
     }
-    else if (strcmp(layout, "VEC2") == 0)
+    else if (layout == "VEC2")
     {
         switch (type)
         {
@@ -360,7 +360,7 @@ my::VertexFormat _get_vertex_format(int type, const char* layout, bool normalize
             default:;
         }
     }
-    else if (strcmp(layout, "VEC3") == 0)
+    else if (layout == "VEC3")
     {
         switch (type)
         {
@@ -373,7 +373,7 @@ my::VertexFormat _get_vertex_format(int type, const char* layout, bool normalize
             default:;
         }
     }
-    else if (strcmp(layout, "VEC4") == 0)
+    else if (layout == "VEC4")
     {
         switch (type)
         {
@@ -642,39 +642,25 @@ void _parse_gltf_texture(const rapidjson::Value& texture_json, ModelDescriptor* 
     if (const auto& data_texture_json = _get_gltf_extension(texture_json, SIRADEL_data_texture);
         data_texture_json.IsObject())
     {
-        auto data_interpretation = json::get_str(data_texture_json, "dataInterpretation");
+        static constexpr json::EnumVariant<hrz_proto::ImageFormat> kDataInterpretationVariants[] = {
+            {"rgba8BitsToFloat", hrz_proto::ImageFormat::R_F32},
+            // This is undocumented.
+            {"silicium", hrz_proto::ImageFormat::SIRADEL_LEGACY_F32},
+        };
+
+        const auto data_interpretation = json::get_str_enum<hrz_proto::ImageFormat>(
+            data_texture_json, "dataInterpretation", kDataInterpretationVariants);
+
         if (data_interpretation.has_value())
         {
-            if (std::strcmp(data_interpretation.value(), "rgba8BitsToFloat") == 0)
-            {
-                texture.data_intepretation = hrz_proto::ImageFormat::R_F32;
-            }
-            else if (std::strcmp(data_interpretation.value(), "silicium") == 0)
-            {
-                // This is undocumented.
-                texture.data_intepretation = hrz_proto::ImageFormat::SIRADEL_LEGACY_F32;
-            }
-            else
-            {
-                HRZ_LOG_WARNING("Unknown data interpretation: {}", data_interpretation.value());
-            }
+            texture.data_intepretation = data_interpretation.value();
         }
-    }
-}
-
-ModelDescriptor::AlphaMode _convert_alpha_mode(const char* str)
-{
-    if (std::strcmp(str, "MASK") == 0)
-    {
-        return ModelDescriptor::AlphaMode::Mask;
-    }
-    else if (std::strcmp(str, "BLEND") == 0)
-    {
-        return ModelDescriptor::AlphaMode::Blend;
-    }
-    else
-    {
-        return ModelDescriptor::AlphaMode::Opaque;
+        else
+        {
+            HRZ_LOG_WARNING(
+                "Unknown data interpretation: {}",
+                json::get_str_or(data_texture_json, "dataInterpretation", "<not a string>"));
+        }
     }
 }
 
@@ -733,8 +719,16 @@ void _parse_gltf_material(const rapidjson::Value& material_json, ModelDescriptor
     {
         return;
     }
-    material.alpha_mode =
-        _convert_alpha_mode(json::get_str_or(material_json, "alphaMode", "OPAQUE"));
+
+    static constexpr json::EnumVariant<ModelDescriptor::AlphaMode> kAlphaModeVariants[] = {
+        {"OPAQUE", ModelDescriptor::AlphaMode::Opaque},
+        {"MASK", ModelDescriptor::AlphaMode::Mask},
+        {"BLEND", ModelDescriptor::AlphaMode::Blend},
+    };
+
+    material.alpha_mode = json::get_str_enum_or<ModelDescriptor::AlphaMode>(
+        material_json, "alphaMode", kAlphaModeVariants, ModelDescriptor::AlphaMode::Opaque);
+
     material.alpha_cutoff = json::get_float_or(material_json, "alphaCutoff", 0.5F);
     material.double_sided = json::get_bool_or(material_json, "doubleSided", false);
     material.material = ModelDescriptor::NoMaterial{};
@@ -972,13 +966,13 @@ bool _parse_gltf_json(
             int variant_index = 0;
             for (const auto& variant : variants.GetArray())
             {
-                std::optional<const char*> variant_name = json::get_str(variant, "name");
+                const auto variant_name = json::get_str(variant, "name");
                 if (variant_name.has_value())
                 {
                     if ((size_t)variant_index < MAX_MATERIAL_VARIANTS)
                     {
-                        descriptor->material_variants.insert(
-                            std::make_pair(variant_name.value(), variant_index));
+                        descriptor->material_variants.emplace(
+                            std::string(variant_name.value()), variant_index);
                     }
                     else
                     {

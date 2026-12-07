@@ -52,12 +52,10 @@ namespace hrz::model
 {
 
 ModelGeometry::ModelGeometry(
-    uint32_t object_id_offset,
     const picking::ObjectReference& object_reference,
     const picking::FeatureReference& feature_reference) :
     _status(InternalStatus::Uninitialized),
     _has_normals(false),
-    _object_id_offset(object_id_offset),
     _object_reference(object_reference),
     _feature_reference(feature_reference)
 {
@@ -468,7 +466,6 @@ void ModelGeometry::fill_ubo_data(MeshGeometryUniformData* data)
 {
     data->object_reference = _object_reference.to_uvec2();
     data->feature_reference = _feature_reference.to_uvec3();
-    data->object_id_offset = _object_id_offset;
 
     // "When normals are not specified, client implementations MUST calculate flat normals"
     data->flat_shaded = !_has_normals;
@@ -476,12 +473,11 @@ void ModelGeometry::fill_ubo_data(MeshGeometryUniformData* data)
 
 BatchedModelGeometry::BatchedModelGeometry(
     ModelPrototype* proto,
-    uint32_t object_id_offset,
     const picking::ObjectReference& object_reference,
     const picking::FeatureReference& feature_reference,
     size_t batch_length,
     std::span<const vector_data::FeatureIdHash> feature_id_hashes) :
-    ModelGeometry(object_id_offset, object_reference, feature_reference),
+    ModelGeometry(object_reference, feature_reference),
     _feature_ids_texture(
         !feature_id_hashes.empty() ? std::optional<FeatureIdsTextureResource>(
                                          {proto->resource_owner,
@@ -656,19 +652,19 @@ SingleModelGeometryH create_single_model_geometry(
     const picking::ObjectReference& obj_ref,
     const picking::FeatureReference& feature_ref)
 {
-    std::unique_ptr<ModelGeometry> geometry(new ModelGeometry(0, obj_ref, feature_ref));
+    std::unique_ptr<ModelGeometry> geometry(new ModelGeometry(obj_ref, feature_ref));
     return {proto->geometry_pool.alloc(std::move(geometry))};
 }
 
 ImpostorBakingModelGeometryH create_impostor_baking_model_geometry(ModelPrototype* proto)
 {
-    std::unique_ptr<ModelGeometry> geometry(new ModelGeometry(0, {}, {}));
+    std::unique_ptr<ModelGeometry> geometry(new ModelGeometry({}, {}));
     return {proto->geometry_pool.alloc(std::move(geometry))};
 }
 
 InstancedModelGeometryH create_instanced_model_geometry(ModelPrototype* proto)
 {
-    std::unique_ptr<ModelGeometry> geometry(new ModelGeometry(0, {}, {}));
+    std::unique_ptr<ModelGeometry> geometry(new ModelGeometry({}, {}));
     return {proto->geometry_pool.alloc(std::move(geometry))};
 }
 
@@ -700,12 +696,11 @@ BatchedModelGeometryH create_batched_model_geometry(
     ModelPrototype* proto,
     const picking::ObjectReference& obj_ref,
     const picking::FeatureReference& feature_ref,
-    uint32_t batch_id_offset,
     size_t batch_length,
     std::span<const vector_data::FeatureIdHash> feature_id_hashes)
 {
-    std::unique_ptr<ModelGeometry> geometry(new BatchedModelGeometry(
-        proto, batch_id_offset, obj_ref, feature_ref, batch_length, feature_id_hashes));
+    std::unique_ptr<ModelGeometry> geometry(
+        new BatchedModelGeometry(proto, obj_ref, feature_ref, batch_length, feature_id_hashes));
     return {proto->geometry_pool.alloc(std::move(geometry))};
 }
 

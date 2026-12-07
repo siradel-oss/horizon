@@ -136,9 +136,11 @@ hrz_proto::GeographicBounds parse_bounds(const rapidjson::Value& object)
     return bounds;
 }
 
-std::optional<const char*> parse_endpoint(const char* source_name, const rapidjson::Value& object)
+std::optional<std::string_view> parse_endpoint(
+    const char* source_name,
+    const rapidjson::Value& object)
 {
-    auto tiles_size = json::get_array_size(object, "tiles");
+    const auto tiles_size = json::get_array_size(object, "tiles");
     if (tiles_size == 0)
     {
         HRZ_LOG_ERROR("Missing endpoint for source {}", source_name);
@@ -394,15 +396,15 @@ bool parse_source(ParseContext* ctx, const char* source_name, const rapidjson::V
     auto type = json::get_str(source, "type");
     CHECK_ERR_M("Source has no type.", type.has_value());
 
-    if (strcmp(type.value(), "raster") == 0)
+    if (type.value() == "raster")
     {
         CHECK_ERR(parse_raster_source(ctx, source_name, source));
     }
-    else if (strcmp(type.value(), "vector") == 0)
+    else if (type.value() == "vector")
     {
         CHECK_ERR(parse_vector_source(ctx, source_name, source));
     }
-    else if (strcmp(type.value(), "geojson") == 0)
+    else if (type.value() == "geojson")
     {
         CHECK_ERR(parse_geojson_source(ctx, source_name, source));
     }
@@ -459,7 +461,10 @@ bool parse_common_layer_properties(
     return true;
 }
 
-bool parse_raster_layer(ParseContext* ctx, const char* layer_id, const rapidjson::Value& json_layer)
+bool parse_raster_layer(
+    ParseContext* ctx,
+    std::string_view layer_id,
+    const rapidjson::Value& json_layer)
 {
     // Raster layers
     // https://docs.mapbox.com/mapbox-gl-js/style-spec/layers/#raster
@@ -784,7 +789,7 @@ class PropertyAdder
     std::string_view _repr_name;
 
 public:
-    PropertyAdder(std::vector<Property>* properties, const char* repr_name) :
+    PropertyAdder(std::vector<Property>* properties, std::string_view repr_name) :
         _properties(properties), _repr_name(repr_name)
     {
     }
@@ -2233,7 +2238,7 @@ bool create_symbol_repr(
 
 bool parse_vector_layer(
     ParseContext* ctx,
-    const char* layer_id,
+    std::string_view layer_id,
     const rapidjson::Value& json_layer,
     const rapidjson::Value& sprite_index,
     MapboxVectorReprType repr_type)
@@ -2595,7 +2600,7 @@ bool parse_vector_layer(
 
 bool parse_background_layer(
     ParseContext* ctx,
-    const char* layer_id,
+    std::string_view layer_id,
     const rapidjson::Value& json_layer)
 {
     bool visible = true;
@@ -2660,46 +2665,46 @@ bool parse_layer(
     auto type_opt = json::get_str(layer, "type");
     CHECK_ERR_M("Layer has no type", type_opt.has_value());
 
-    std::string_view type(type_opt.value());
-    if (type == std::string_view("background"))
+    auto type = type_opt.value();
+    if (type == "background")
     {
         CHECK_ERR(parse_background_layer(ctx, id.value(), layer));
     }
-    else if (type == std::string_view("raster"))
+    else if (type == "raster")
     {
         CHECK_ERR(parse_raster_layer(ctx, id.value(), layer));
     }
-    else if (type == std::string_view("fill"))
+    else if (type == "fill")
     {
         CHECK_ERR(
             parse_vector_layer(ctx, id.value(), layer, sprite_index, MapboxVectorReprType::Fill));
     }
-    else if (type == std::string_view("line"))
+    else if (type == "line")
     {
         CHECK_ERR(
             parse_vector_layer(ctx, id.value(), layer, sprite_index, MapboxVectorReprType::Line));
     }
-    else if (type == std::string_view("symbol"))
+    else if (type == "symbol")
     {
         CHECK_ERR(
             parse_vector_layer(ctx, id.value(), layer, sprite_index, MapboxVectorReprType::Symbol));
     }
-    else if (type == std::string_view("circle"))
+    else if (type == "circle")
     {
         CHECK_ERR(
             parse_vector_layer(ctx, id.value(), layer, sprite_index, MapboxVectorReprType::Circle));
     }
-    else if (type == std::string_view("heatmap"))
+    else if (type == "heatmap")
     {
         CHECK_ERR(parse_vector_layer(
             ctx, id.value(), layer, sprite_index, MapboxVectorReprType::Heatmap));
     }
-    else if (type == std::string_view("fill-extrusion"))
+    else if (type == "fill-extrusion")
     {
         CHECK_ERR(parse_vector_layer(
             ctx, id.value(), layer, sprite_index, MapboxVectorReprType::FillExtrusion));
     }
-    else if (type == std::string_view("model"))
+    else if (type == "model")
     {
         CHECK_ERR(
             parse_vector_layer(ctx, id.value(), layer, sprite_index, MapboxVectorReprType::Model));

@@ -24,7 +24,9 @@
 namespace
 {
 
-uint64_t make_model_uri_hash(std::string_view uri, const hrz::HttpHeaders& headers)
+hrz::three_d_tiles::ModelCache::Key make_model_uri_hash(
+    std::string_view uri,
+    const hrz::HttpHeaders& headers)
 {
     return hrz::hash_mix(hrz::murmur3_x64_64(uri), headers.hash_content());
 }
@@ -34,7 +36,7 @@ uint64_t make_model_uri_hash(std::string_view uri, const hrz::HttpHeaders& heade
 namespace hrz::three_d_tiles
 {
 
-uint64_t ModelCache::ref(
+ModelCache::Key ModelCache::ref(
     std::string_view uri,
     const hrz::BaseUrl& base_url,
     const hrz::HttpHeaders& headers,
@@ -80,9 +82,9 @@ uint64_t ModelCache::ref(
     return hash;
 }
 
-void ModelCache::unref(uint64_t hash)
+void ModelCache::unref(Key key)
 {
-    const auto it = _model_uris_to_prototypes.find(hash);
+    const auto it = _model_uris_to_prototypes.find(key);
     if (it != std::end(_model_uris_to_prototypes))
     {
         auto& proto_ref = it->second;
@@ -96,9 +98,9 @@ void ModelCache::unref(uint64_t hash)
     }
 }
 
-std::optional<ModelCache::ModelStatus> ModelCache::get_model_status(uint64_t hash) const
+std::optional<ModelCache::ModelStatus> ModelCache::get_model_status(Key key) const
 {
-    const auto it = _model_uris_to_prototypes.find(hash);
+    const auto it = _model_uris_to_prototypes.find(key);
     if (it == std::end(_model_uris_to_prototypes))
     {
         return std::nullopt;
@@ -106,9 +108,9 @@ std::optional<ModelCache::ModelStatus> ModelCache::get_model_status(uint64_t has
     return it->second.status;
 }
 
-std::optional<ModelCache::ModelParts> ModelCache::get_model_parts(uint64_t hash) const
+std::optional<ModelCache::ModelParts> ModelCache::get_model_parts(Key key) const
 {
-    const auto it = _model_uris_to_prototypes.find(hash);
+    const auto it = _model_uris_to_prototypes.find(key);
     if (it == std::end(_model_uris_to_prototypes))
     {
         return std::nullopt;

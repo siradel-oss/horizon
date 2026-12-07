@@ -8,6 +8,7 @@
 #include "hrz/core/render/screen_space.h"
 #include "hrz/core/render_request.h"
 #include "hrz/core/scene_view_bitset.h"
+#include "hrz/core/three_d_tiles/ids_allocators.h"
 #include "hrz/core/three_d_tiles/model_cache.h"
 #include "hrz/core/three_d_tiles/tile_types.h"
 #include "hrz/core/vector/data_loader/data_loader.h"
@@ -180,12 +181,6 @@ public:
 
     void mark_tileset_to_unload(TilesetH handle);
 
-    static void extract_info_from_object_reference(
-        const hrz::picking::ObjectReference& ref,
-        TilesetH* out_tileset_handle,
-        uint32_t* out_tile_index,
-        uint32_t* out_batch_id);
-
     hrz::RenderRequest work(
         hrz::AssetsLoader* al,
         hrz::JobScheduler* js,
@@ -203,18 +198,24 @@ public:
 
     LayerH get_layer_for_tileset(TilesetH tileset_handle);
 
-    std::string get_url_for_tile(TilesetH tileset_handle, uint32_t tile_index);
-
-    std::optional<hrz::vector_data::FeatureId> get_feature_id(
+    std::string get_url_for_subtile(
         TilesetH tileset_handle,
         uint32_t tile_index,
+        SubtileH subtile_handle);
+
+    // Second element is the object ID inside the subtile.
+    std::optional<std::pair<ObjectReferenceRangeOwner, uint32_t>> get_owner_of_object_reference(
+        const picking::ObjectReference&) const;
+
+    std::optional<hrz::vector_data::FeatureId> get_feature_id(
+        SubtileH subtile_handle,
         uint32_t batch_id);
 
     unsigned int get_attribute_count(TilesetH tileset_handle);
 
     std::optional<AttributeValue> get_attribute_value(
         TilesetH tileset_handle,
-        uint32_t tile_index,
+        SubtileH subtile_handle,
         uint32_t batch_id,
         unsigned int attribute_index);
 
@@ -224,8 +225,15 @@ public:
         hrz::BlobAllocator* ba,
         hrz::Render* render);
 
+    static hrz::picking::ObjectReference make_object_reference_base(
+        uint8_t system_picking_id,
+        uint64_t range_base);
+
+    static uint64_t extract_global_object_id_from_object_reference(
+        const hrz::picking::ObjectReference& ref);
+
 private:
-    using TilesetIndexPool = hrz::GenIndexPool<TilesetH, 1, 13>;
+    using TilesetIndexPool = hrz::GenIndexPool<TilesetH, 8, 24>;
     using TilesetPool = hrz::GenObjectPool<Tileset, TilesetIndexPool, 64>;
 
     TilesetPool _tilesets;
@@ -236,6 +244,9 @@ private:
     hrz::flat_hash_set<TilesetH> _removed_tilesets;
 
     SubtilePool _subtile_pool;
+
+    VectorDataRequestIdAllocators _vector_data_request_id_allocator;
+    ObjectReferenceRangeAllocator _object_reference_range_allocator;
 
     hrz::model::SharedResources* _model_shared_resources = nullptr;
     hrz::model::SharedResources* _model_shared_resources_instanced = nullptr;
@@ -303,6 +314,12 @@ private:
         ThreeDTile* tile,
         const TilesetWorkContext& ctx);
 
+    static void start_loading_content(
+        const Tileset& tileset,
+        ThreeDTile& tile,
+        uint32_t content_index,
+        const TilesetWorkContext& ctx);
+
     static void load_tile(
         Tileset* tileset,
         uint32_t tile_index,
@@ -311,14 +328,8 @@ private:
 
     hrz::RenderRequest work_root_tile_refinement(Tileset* tileset, const TilesetWorkContext& ctx);
 
-    static hrz::picking::ObjectReference make_object_reference(
-        uint8_t system_picking_id,
-        TilesetH tileset_handle,
-        uint32_t tile_index);
-
     hrz::RenderRequest work_tile_load_status(
         Tileset* tileset,
-        TilesetH tileset_handle,
         uint32_t tile_index,
         ThreeDTile& tile,
         const TilesetWorkContext& ctx);
@@ -329,7 +340,7 @@ private:
         const TilesetWorkContext& ctx);
 
     hrz::RenderRequest work_tile_styling(
-        const Tileset* tileset,
+        const Tileset& tileset,
         ThreeDTile& tile,
         const TilesetWorkContext& ctx);
 
@@ -351,7 +362,7 @@ private:
         Tileset* tileset,
         uint32_t tile_index,
         ThreeDTile& tile,
-        ThreeDTile::SubtileIdentification* ident,
+        uint32_t content_index,
         const hrz::blobs::BlobHandle& tile_data_blob,
         const WorkContext& ctx);
 
@@ -359,7 +370,7 @@ private:
         Tileset* tileset,
         uint32_t tile_index,
         ThreeDTile& tile,
-        ThreeDTile::SubtileIdentification* subtile_ident,
+        uint32_t content_index,
         const hrz::blobs::BlobHandle& tile_data_blob,
         std::string_view tile_mime_type,
         const WorkContext& ctx);
@@ -374,7 +385,7 @@ private:
 
     // Requests the attribute values when possible, and styles the subtile once they arrive.
     hrz::RenderRequest work_waiting_for_attributes(
-        const TilesetConfig& config,
+        const Tileset& tileset,
         const ThreeDTile& tile,
         ThreeDTile::Subtile& subtile,
         hrz::JobScheduler* js);
@@ -393,21 +404,20 @@ private:
 
     // Start or restart the styling process.
     hrz::RenderRequest start_styling_process(
-        const TilesetConfig& config,
+        const Tileset& tileset,
         ThreeDTile& tile,
         ThreeDTile::Subtile& subtile,
         bool reload_attribute_values,
         const TilesetWorkContext& ctx);
 
     void work_loading_tile(
-        TilesetH tileset_handle,
         Tileset* tileset,
         uint32_t tile_index,
         ThreeDTile* tile,
         const TilesetWorkContext& ctx);
 
     hrz::RenderRequest work_subtile_styling(
-        const Tileset* tileset,
+        const Tileset& tileset,
         ThreeDTile& tile,
         ThreeDTile::Subtile& subtile,
         const TilesetWorkContext& ctx);
@@ -432,7 +442,6 @@ private:
     // Loading and styling work, done for all active tiles before the traversal.
     hrz::RenderRequest work_tile_content(
         Tileset* tileset,
-        TilesetH tileset_handle,
         uint32_t tile_index,
         const TilesetWorkContext& ctx);
 
@@ -442,10 +451,7 @@ private:
         std::vector<uint32_t>* tiles_to_refine,
         const TilesetWorkContext& ctx);
 
-    hrz::RenderRequest work_loaded_tileset(
-        Tileset* tileset,
-        TilesetH tileset_handle,
-        const TilesetWorkContext& ctx);
+    hrz::RenderRequest work_loaded_tileset(Tileset* tileset, const TilesetWorkContext& ctx);
 
     hrz::RenderRequest work_loaded_tilesets(const WorkContext& ctx);
 
@@ -461,14 +467,14 @@ private:
     AttributeRequestTarget find_subtile_for_attribute_request(uint64_t attribute_request_id);
 
     void apply_attribute_data(
-        Tileset& tileset,
+        const Tileset& tileset,
         ThreeDTile& tile,
         ThreeDTile::Subtile& subtile,
         hrz::vector_data::messages::DataUpdate& message,
         hrz::JobScheduler* js);
 
     void on_attribute_reply(
-        Tileset& tileset,
+        const Tileset& tileset,
         ThreeDTile& tile,
         ThreeDTile::Subtile& subtile,
         hrz::JobScheduler* js);

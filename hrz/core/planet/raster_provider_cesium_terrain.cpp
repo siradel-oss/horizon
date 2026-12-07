@@ -328,16 +328,15 @@ private:
             return false;
         }
 
-        auto format = hrz::json::get_str_or(doc, "format", "");
-        if (std::strcmp(format, "heightmap-1.0") != 0
-            && std::strcmp(format, "quantized-mesh-1.0") != 0)
+        const auto format = hrz::json::get_str_or(doc, "format", "");
+        if (format != "heightmap-1.0" && format != "quantized-mesh-1.0")
         {
             HRZ_LOG_ERROR("Invalid tile format: {}", format);
             return false;
         }
         tile_format = format;
 
-        auto version = hrz::json::get_str_or(doc, "version", "");
+        const auto version = hrz::json::get_str_or(doc, "version", "");
 
         std::vector<std::string> url_patterns;
         if (doc.HasMember("tiles") && doc["tiles"].IsArray())
@@ -365,12 +364,12 @@ private:
         }
 
         use_tms_tile_coords = false;
-        auto scheme = hrz::json::get_str_or(doc, "scheme", "");
-        if (std::strcmp(scheme, "") == 0 || std::strcmp(scheme, "tms") == 0)
+        const auto scheme = hrz::json::get_str_or(doc, "scheme", "");
+        if (scheme == "" || scheme == "tms")
         {
             use_tms_tile_coords = true;
         }
-        else if (std::strcmp(scheme, "slippyMap") != 0)
+        else if (scheme != "slippyMap")
         {
             HRZ_LOG_ERROR("Invalid tile scheme: {}", scheme);
             return false;
@@ -414,8 +413,8 @@ private:
             return false;
         }
 
-        auto projection = hrz::json::get_str_or(doc, "projection", "EPSG:4326");
-        if (std::strcmp(projection, "EPSG:4326") == 0)
+        const auto projection = hrz::json::get_str_or(doc, "projection", "EPSG:4326");
+        if (projection == "EPSG:4326")
         {
             geometry.projection.set_descriptor_type(
                 hrz_proto::SrsDescriptorType::PROJ4_STRING_DESCRIPTOR);
@@ -452,7 +451,7 @@ private:
             geometry.bounds.max.x = lm::degrees(bounds.east);
             geometry.bounds.max.y = lm::degrees(bounds.north);
         }
-        else if (std::strcmp(projection, "EPSG:3857") == 0)
+        else if (projection == "EPSG:3857")
         {
             geometry.projection.set_descriptor_type(
                 hrz_proto::SrsDescriptorType::PROJ4_STRING_DESCRIPTOR);

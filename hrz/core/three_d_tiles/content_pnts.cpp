@@ -284,8 +284,7 @@ bool ThreeDTile::PntsContent::decode_pnts_feature_table(
 std::optional<ThreeDTile::Subtile> ThreeDTile::PntsContent::load_content(
     const ContentWorkContext& ctx,
     const TilesetConfig* tileset_config,
-    const hrz::blobs::BlobHandle& tile_data_blob,
-    const ThreeDTile::SubtileIdentification& ident)
+    const hrz::blobs::BlobHandle& tile_data_blob)
 {
     const auto tile_data = tile_data_blob.get_data();
     const size_t tile_data_size = tile_data.size();
@@ -354,14 +353,6 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::PntsContent::load_content(
     }
 
     content.update_appearance(tileset_config->inherited_draw_prps);
-
-    content._uniform_data.mutate(
-        [&ident](hrz::PointCloud::UniformData& data)
-        {
-            data.object_reference = ident.object_reference.to_uvec2();
-            data.feature_reference = ident.feature_reference.to_uvec3();
-            data.object_id_offset = ident.batch_id_offset;
-        });
 
     return std::move(subtile);
 }
@@ -456,6 +447,13 @@ ThreeDTile::ContentLoadStatusUpdate ThreeDTile::PntsContent::work_loading(
     if (!_geometry->decompressed_colors_allocation.has_value()
         && !_geometry->compressed_normals_allocation.has_value() && subtile.batch_table_decoded)
     {
+        _uniform_data.mutate(
+            [&subtile](hrz::PointCloud::UniformData& data)
+            {
+                data.object_reference = subtile.object_reference.to_uvec2();
+                data.feature_reference = subtile.feature_reference.to_uvec3();
+            });
+
         return ContentLoadStatusUpdate::LOADED;
     }
     else

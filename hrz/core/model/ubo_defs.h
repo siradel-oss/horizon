@@ -73,7 +73,7 @@ struct MeshGeometryUniformData
 {
     lm::vec4 mesh_color;
     lm::uvec3 feature_reference;
-    uint32_t object_id_offset;
+    uint32_t _padding[1];
     lm::uvec2 object_reference;
     bool32 overlay_material_enabled;
     float overlay_material_opacity;
@@ -83,7 +83,7 @@ struct MeshGeometryUniformData
     bool32 flat_shaded;
     bool32 draw_under_flat_overlays;
     int32_t clip_id;
-    uint32_t _padding[2];
+    uint32_t _padding2[2];
 };
 
 HRZ_CHECK_UBO_SIZE(MeshGeometryUniformData);
@@ -144,7 +144,7 @@ struct InstanceGroupUniformData
     lm::vec4 origin_low;
     lm::vec4 origin_high;
     lm::uvec3 feature_reference;
-    uint32_t object_id_offset;
+    uint32_t _padding[1];
     lm::uvec2 object_reference;
 };
 

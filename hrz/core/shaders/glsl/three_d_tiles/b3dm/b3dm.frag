@@ -60,7 +60,7 @@ void main()
 #endif
 
 #ifdef GLTF_PICKING
-    o_object_reference = hrz_mesh.geometry.object_reference | uvec2(0, v_batch_id + hrz_mesh.geometry.object_id_offset);
+    o_object_reference = hrz_mesh.geometry.object_reference + uvec2(0, v_batch_id);
 
     if (hrz_mesh.geometry.draw_under_flat_overlays)
     {

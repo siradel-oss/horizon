@@ -102,7 +102,7 @@ TranslationTicket begin_translation(
     auto sprite_url_opt = hrz::json::get_str(root, "sprite");
     if (sprite_url_opt.has_value())
     {
-        std::string sprite_index_url = sprite_url_opt.value() + std::string(".json");
+        const auto sprite_index_url = std::string(sprite_url_opt.value()) + ".json";
         translation.sprite_load_ticket = assets_loader::begin(
             al, sprite_index_url, assets_loader::from_proto(params.http_headers()));
     }

@@ -4,17 +4,18 @@
 #pragma once
 
 #include "hrz/common/blob_allocator.h"
+#include "hrz/common/maths.h"
 #include "hrz/common/monitoring_defs.h"
 #include "hrz/common/picking_types.h"
 #include "hrz/core/assets_loader/assets_loader.h"
 #include "hrz/core/attribution.h"
 #include "hrz/core/base_url.h"
-#include "hrz/core/model/ubo_defs.h"
 #include "hrz/core/render/lighting_settings.h"
 #include "hrz/core/render_request.h"
 #include "hrz/fnd/flat_hash_set.h"
 
 #include <lin_maths.h>
+#include <mycelium/backend.h>
 
 #include <span>
 
@@ -167,7 +168,6 @@ BatchedModelGeometryH create_batched_model_geometry(
     ModelPrototype*,
     const picking::ObjectReference& obj_ref,
     const picking::FeatureReference& feature_ref,
-    uint32_t batch_id_offset,
     size_t batch_length,
     std::span<const vector_data::FeatureIdHash> feature_id_hashes);
 void destroy(ModelPrototype*, ModelGeometryH);
@@ -229,7 +229,6 @@ InstanceGroupH create_instance_group(
     ModelPrototype*,
     const picking::ObjectReference& obj_ref,
     const picking::FeatureReference& feature_ref,
-    uint32_t object_id_offset,
     const InstanceGroupData&);
 void destroy(ModelPrototype*, InstanceGroupH);
 

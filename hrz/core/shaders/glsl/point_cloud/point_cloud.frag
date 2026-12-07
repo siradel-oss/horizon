@@ -56,7 +56,7 @@ void main()
 #endif
 
 #ifdef POINT_CLOUD_PICKING
-    o_object_reference = hrz_point_cloud.object_reference | uvec2(0, v_batch_id + hrz_point_cloud.object_id_offset);
+    o_object_reference = hrz_point_cloud.object_reference + uvec2(0, v_batch_id);
 
     o_depth_value.x = 1.0 / gl_FragCoord.w;
     o_depth_value.y = 0.0;

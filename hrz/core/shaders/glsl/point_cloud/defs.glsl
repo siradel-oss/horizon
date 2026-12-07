@@ -14,8 +14,7 @@ layout(std140) uniform PointCloud
     vec3 quantized_position_scale;
     int clip_id;
     uvec2 object_reference;
-    uint object_id_offset;
+    float feature_color_blend_strength;
     uint feature_color_blend_mode;
     uvec3 feature_reference;
-    float feature_color_blend_strength;
 } hrz_point_cloud;

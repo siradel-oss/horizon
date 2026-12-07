@@ -864,7 +864,7 @@ bool decode_geojson(
 
     const auto decode_feature = [&](const rapidjson::Value& feature) -> bool
     {
-        if (strcmp(hrz::json::get_str_or(feature, "type", ""), "Feature") != 0) return false;
+        if (hrz::json::get_str(feature, "type") != "Feature") return false;
 
         const auto& geometry = hrz::json::get_member_or_null(feature, "geometry");
         const auto& properties = hrz::json::get_member_or_null(feature, "properties");
@@ -947,7 +947,8 @@ bool decode_geojson(
         return true;
     };
 
-    if (doc["type"] == "FeatureCollection")
+    const auto doc_type = hrz::json::get_str(doc, "type");
+    if (doc_type == "FeatureCollection")
     {
         const auto& features = doc["features"];
         if (features.IsArray())
@@ -960,7 +961,7 @@ bool decode_geojson(
             }
         }
     }
-    else if (doc["type"] == "Feature")
+    else if (doc_type == "Feature")
     {
         reserve_attribute_space(decoded_tile.attributes, 1);
         if (!decode_feature(doc)) return false;

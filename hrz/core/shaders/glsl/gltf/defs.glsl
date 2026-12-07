@@ -24,7 +24,6 @@ struct MeshGeometry
 {
     vec4 mesh_color;
     uvec3 feature_reference;
-    uint object_id_offset;
     uvec2 object_reference;
     bool overlay_material_enabled;
     float overlay_material_opacity;
@@ -80,7 +79,6 @@ layout(std140) uniform MeshInstanceGroup
     vec4 origin_low;
     vec4 origin_high;
     uvec3 feature_reference;
-    uint object_id_offset;
     uvec2 object_reference;
 } hrz_instance_group;
 

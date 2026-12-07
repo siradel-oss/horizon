@@ -166,9 +166,8 @@ NodeIndex parse_attribute(const rapidjson::Value& node, ExpressionContext& ctx)
     if (it == ctx.attributes->end())
     {
         VectorSource::Attribute attr{};
-        attr.id = ctx.attributes->size();
-
-        ctx.attributes->insert({attribute_name, attr});
+        attr.id = (uint32_t)ctx.attributes->size();
+        ctx.attributes->emplace(std::string(attribute_name), attr);
     }
 
     // Create sub-expression nodes.
@@ -356,7 +355,7 @@ NodeIndex parse_interpolate_operator(
     if (input_json.IsArray() && input_json.GetArray().Size() == 1)
     {
         auto input_operator_str = json::as_str(json::get_nth_or_null(input_json, 0));
-        if (input_operator_str.has_value() && strcmp(input_operator_str.value(), "zoom") == 0)
+        if (input_operator_str.has_value() && input_operator_str.value() == "zoom")
         {
             is_zoom_input = true;
         }
@@ -1356,15 +1355,15 @@ NodeIndex parse_operator(
         {
             case 'a':
             {
-                if (strcmp(op_str.value(), "all") == 0)
+                if (op_str.value() == "all")
                 {
                     return traverse_boolean_operator(MapboxOp::All, true);
                 }
-                else if (strcmp(op_str.value(), "any") == 0)
+                else if (op_str.value() == "any")
                 {
                     return traverse_boolean_operator(MapboxOp::Any, true);
                 }
-                else if (strcmp(op_str.value(), "abs") == 0)
+                else if (op_str.value() == "abs")
                 {
                     if (expected_type == MapboxPropertyType::Number
                         || expected_type == MapboxPropertyType::Any)
@@ -1379,10 +1378,11 @@ NodeIndex parse_operator(
                         return NO_NODE;
                     }
                 }
+                break;
             }
             case 'c':
             {
-                if (strcmp(op_str.value(), "coalesce") == 0)
+                if (op_str.value() == "coalesce")
                 {
                     if (json.GetArray().Size() < 1)
                     {
@@ -1396,11 +1396,11 @@ NodeIndex parse_operator(
                     // https://docs.mapbox.com/style-spec/reference/expressions/#coalesce
                     return parse_expression(json.GetArray()[0], expected_type, ctx);
                 }
-                else if (strcmp(op_str.value(), "case") == 0)
+                else if (op_str.value() == "case")
                 {
                     return parse_case_operator(json, expected_type, ctx);
                 }
-                else if (strcmp(op_str.value(), "ceil") == 0)
+                else if (op_str.value() == "ceil")
                 {
                     return traverse_operator(MapboxOp::Ceil);
                 }
@@ -1408,11 +1408,11 @@ NodeIndex parse_operator(
             }
             case 'f':
             {
-                if (strcmp(op_str.value(), "format") == 0)
+                if (op_str.value() == "format")
                 {
                     return parse_format_operator(json, expected_type, ctx);
                 }
-                else if (strcmp(op_str.value(), "floor") == 0)
+                else if (op_str.value() == "floor")
                 {
                     return traverse_operator(MapboxOp::Floor);
                 }
@@ -1420,7 +1420,7 @@ NodeIndex parse_operator(
             }
             case 'g':
             {
-                if (strcmp(op_str.value(), "get") == 0)
+                if (op_str.value() == "get")
                 {
                     // Mapbox `get` operator used to retrieve attributes inside a dataset.
                     // https://docs.mapbox.com/style-spec/reference/expressions/#get
@@ -1433,7 +1433,7 @@ NodeIndex parse_operator(
             }
             case 'h':
             {
-                if (strcmp(op_str.value(), "heatmap-density") == 0)
+                if (op_str.value() == "heatmap-density")
                 {
                     // "heatmap-density" is a special input for colourising heatmaps.
                     // We generate a special node, that cannot be turned into style script.
@@ -1456,26 +1456,26 @@ NodeIndex parse_operator(
             }
             case 'i':
             {
-                if (strcmp(op_str.value(), "in") == 0)
+                if (op_str.value() == "in")
                 {
                     return parse_in_operator(json, expected_type, ctx);
                 }
-                else if (strcmp(op_str.value(), "interpolate") == 0)
+                else if (op_str.value() == "interpolate")
                 {
                     return parse_interpolate_operator(
                         json, expected_type, InterpolationOperator::Interpolate, ctx);
                 }
-                else if (strcmp(op_str.value(), "interpolate-hcl") == 0)
+                else if (op_str.value() == "interpolate-hcl")
                 {
                     return parse_interpolate_operator(
                         json, expected_type, InterpolationOperator::InterpolateHcl, ctx);
                 }
-                else if (strcmp(op_str.value(), "interpolate-lab") == 0)
+                else if (op_str.value() == "interpolate-lab")
                 {
                     return parse_interpolate_operator(
                         json, expected_type, InterpolationOperator::InterpolateLab, ctx);
                 }
-                else if (strcmp(op_str.value(), "image") == 0)
+                else if (op_str.value() == "image")
                 {
                     if (json.GetArray().Size() < 1)
                     {
@@ -1499,7 +1499,7 @@ NodeIndex parse_operator(
             }
             case 'l':
             {
-                if (strcmp(op_str.value(), "literal") == 0)
+                if (op_str.value() == "literal")
                 {
                     std::optional<MapboxPropertyType> component_type =
                         mapbox_property_type_array_to_component_type(expected_type);
@@ -1520,22 +1520,23 @@ NodeIndex parse_operator(
                     return parse_array_literal(
                         json::get_nth_or_null(json, 1), component_type.value(), ctx);
                 }
+                break;
             }
             case 'm':
             {
-                if (strcmp(op_str.value(), "min") == 0)
+                if (op_str.value() == "min")
                 {
                     // Mapbox `min` operator.
                     // https://docs.mapbox.com/style-spec/reference/expressions/#min
                     return traverse_operator(MapboxOp::Min);
                 }
-                else if (strcmp(op_str.value(), "max") == 0)
+                else if (op_str.value() == "max")
                 {
                     // Mapbox `max` operator.
                     // https://docs.mapbox.com/style-spec/reference/expressions/#max
                     return traverse_operator(MapboxOp::Max);
                 }
-                else if (strcmp(op_str.value(), "match") == 0)
+                else if (op_str.value() == "match")
                 {
                     return parse_match_operator(json, expected_type, ctx);
                 }
@@ -1543,7 +1544,7 @@ NodeIndex parse_operator(
             }
             case 'r':
             {
-                if (strcmp(op_str.value(), "round") == 0)
+                if (op_str.value() == "round")
                 {
                     return traverse_operator(MapboxOp::Round);
                 }
@@ -1551,7 +1552,7 @@ NodeIndex parse_operator(
             }
             case 's':
             {
-                if (strcmp(op_str.value(), "step") == 0)
+                if (op_str.value() == "step")
                 {
                     return parse_step_operator(json, expected_type, ctx);
                 }
@@ -1559,82 +1560,104 @@ NodeIndex parse_operator(
             }
             case 't':
             {
-                if (strcmp(op_str.value(), "to-string") == 0)
+                if (op_str.value() == "to-string")
                 {
                     return parse_to_string_operator(json, expected_type, ctx);
                 }
-                else if (strcmp(op_str.value(), "typeof") == 0)
+                else if (op_str.value() == "typeof")
                 {
                     return parse_typeof_operator(json, expected_type, ctx);
                 }
+                break;
             }
             case '+':
             {
-                return traverse_operator(MapboxOp::Add);
+                if (op_str.value() == "+")
+                {
+                    return traverse_operator(MapboxOp::Add);
+                }
+                break;
             }
             case '-':
             {
-                return traverse_operator(MapboxOp::Subtract);
+                if (op_str.value() == "-")
+                {
+                    return traverse_operator(MapboxOp::Subtract);
+                }
+                break;
             }
             case '*':
             {
-                return traverse_operator(MapboxOp::Multiply);
+                if (op_str.value() == "*")
+                {
+                    return traverse_operator(MapboxOp::Multiply);
+                }
+                break;
             }
             case '/':
             {
-                return traverse_operator(MapboxOp::Divide);
+                if (op_str.value() == "/")
+                {
+                    return traverse_operator(MapboxOp::Divide);
+                }
+                break;
             }
             case '%':
             {
-                return traverse_operator(MapboxOp::Remainder);
+                if (op_str.value() == "%")
+                {
+                    return traverse_operator(MapboxOp::Remainder);
+                }
+                break;
             }
             case '!':
             {
-                if (strcmp(op_str.value(), "!") == 0)
+                if (op_str.value() == "!")
                 {
                     return traverse_boolean_operator(MapboxOp::Not, true);
                 }
-                else if (strcmp(op_str.value(), "!=") == 0)
+                else if (op_str.value() == "!=")
                 {
                     return traverse_boolean_operator(MapboxOp::NotEqual);
                 }
+                break;
             }
             case '=':
             {
-                if (strcmp(op_str.value(), "==") == 0)
+                if (op_str.value() == "==")
                 {
                     return traverse_boolean_operator(MapboxOp::Equal);
                 }
+                break;
             }
             case '<':
             {
-                if (strcmp(op_str.value(), "<") == 0)
+                if (op_str.value() == "<")
                 {
                     return traverse_boolean_operator(MapboxOp::Lesser);
                 }
-                else if (strcmp(op_str.value(), "<=") == 0)
+                else if (op_str.value() == "<=")
                 {
                     return traverse_boolean_operator(MapboxOp::LesserOrEqual);
                 }
+                break;
             }
             case '>':
             {
-                if (strcmp(op_str.value(), ">") == 0)
+                if (op_str.value() == ">")
                 {
                     return traverse_boolean_operator(MapboxOp::Greater);
                 }
-                else if (strcmp(op_str.value(), ">=") == 0)
+                else if (op_str.value() == ">=")
                 {
                     return traverse_boolean_operator(MapboxOp::GreaterOrEqual);
                 }
-            }
-            default:
-            {
-                HRZ_LOG_WARNING("Unknown or unsupported operator '{}'.", op_str.value());
                 break;
             }
+            default: break;
         }
 
+        HRZ_LOG_WARNING("Unknown or unsupported operator '{}'.", op_str.value());
         return NO_NODE;
     }
     else

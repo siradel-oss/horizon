@@ -64,23 +64,22 @@ void ThreeDTile::B3dmContent::load_gltf_blob(
     const ContentWorkContext& ctx,
     const Tileset& tileset,
     const ThreeDTile& tile,
+    uint32_t content_index,
     ThreeDTile::Subtile& subtile,
     const hrz::blobs::BlobHandle& gltf_blob,
-    size_t gltf_offset,
-    const ThreeDTile::SubtileIdentification& ident)
+    size_t gltf_offset)
 {
+    const auto& source = tile.contents.at(content_index);
+
     const auto* config = tileset.config;
     auto& content = std::get<ThreeDTile::B3dmContent>(subtile.content);
-
-    content._object_reference = ident.object_reference;
-    content._feature_reference = ident.feature_reference;
 
     content._draw_prps = config->inherited_draw_prps;
     content._draw_prps.transform =
         tile.base_transform * subtile.rtc_transform * get_axis_swap_transform(tileset.gltf_up_axis);
 
     content._prototype = hrz::model::create_from_gltf_blob(
-        ctx.ba, ctx.attributions, gltf_blob, tile.uri, tileset.base_url.derive_base(tile.uri),
+        ctx.ba, ctx.attributions, gltf_blob, source.uri, tileset.base_url.derive_base(source.uri),
         gltf_offset, config->headers, config->additional_attribution, config->get_request_queue(),
         hrz::combine_loading_priorities(
             config->loading_priority, std::numeric_limits<uint16_t>::max()),
@@ -99,9 +98,11 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::B3dmContent::load_content(
     const ContentWorkContext& ctx,
     const Tileset& tileset,
     const ThreeDTile& tile,
-    const hrz::blobs::BlobHandle& tile_data_blob,
-    const ThreeDTile::SubtileIdentification& ident)
+    uint32_t content_index,
+    const hrz::blobs::BlobHandle& tile_data_blob)
 {
+    const auto& source = tile.contents.at(content_index);
+
     const auto tile_data = tile_data_blob.get_data();
     const size_t tile_data_size = tile_data.size();
 
@@ -114,7 +115,7 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::B3dmContent::load_content(
     if (tile_data_size < header_size)
     {
         HRZ_LOG_ERROR(
-            "Not enough data received for b3dm tile \"{}\": {}", tile.uri, tile_data_size);
+            "Not enough data received for b3dm tile \"{}\": {}", source.uri, tile_data_size);
         return std::nullopt;
     }
 
@@ -123,7 +124,7 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::B3dmContent::load_content(
     const auto format_version = hrz::read_le_unsafe<uint32_t>(header_data, 4);
     if (format_version != 1)
     {
-        HRZ_LOG_ERROR("Unsupported b3dm version in tile \"{}\": {}", tile.uri, format_version);
+        HRZ_LOG_ERROR("Unsupported b3dm version in tile \"{}\": {}", source.uri, format_version);
         return std::nullopt;
     }
 
@@ -131,7 +132,7 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::B3dmContent::load_content(
     if (declared_size != tile_data_size)
     {
         HRZ_LOG_ERROR(
-            "Wrong b3dm size in tile \"{}\": Expected {}, received {}", tile.uri, declared_size,
+            "Wrong b3dm size in tile \"{}\": Expected {}, received {}", source.uri, declared_size,
             tile_data_size);
         return std::nullopt;
     }
@@ -145,13 +146,13 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::B3dmContent::load_content(
 
     if (gltf_offset > tile_data_size)
     {
-        HRZ_LOG_ERROR("Invalid b3dm header in tile \"{}\"", tile.uri);
+        HRZ_LOG_ERROR("Invalid b3dm header in tile \"{}\"", source.uri);
         return std::nullopt;
     }
 
     if (header_size + feature_table_json_size + feature_table_bin_size > tile_data_size)
     {
-        HRZ_LOG_ERROR("Invalid b3dm header in tile \"{}\"", tile.uri);
+        HRZ_LOG_ERROR("Invalid b3dm header in tile \"{}\"", source.uri);
         return std::nullopt;
     }
 
@@ -166,7 +167,7 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::B3dmContent::load_content(
         feature_table_bin_size);
     if (!decode_b3dm_feature_table(&subtile, feature_table_json_data, feature_table_bin_blob))
     {
-        HRZ_LOG_ERROR("Could not decode feature table of b3dm tile \"{}\"", tile.uri);
+        HRZ_LOG_ERROR("Could not decode feature table of b3dm tile \"{}\"", source.uri);
         return std::nullopt;
     }
 
@@ -190,7 +191,7 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::B3dmContent::load_content(
         hrz::unsafe("Component sizes are checked against tile size"), ctx.ba, tile_data_blob,
         gltf_offset);
 
-    load_gltf_blob(ctx, tileset, tile, subtile, gltf_blob, gltf_offset, ident);
+    load_gltf_blob(ctx, tileset, tile, content_index, subtile, gltf_blob, gltf_offset);
 
     return std::move(subtile);
 }
@@ -199,8 +200,8 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::B3dmContent::load_gltf_content(
     const ContentWorkContext& ctx,
     const Tileset& tileset,
     const ThreeDTile& tile,
-    const hrz::blobs::BlobHandle& gltf_blob,
-    const ThreeDTile::SubtileIdentification& ident)
+    uint32_t content_index,
+    const hrz::blobs::BlobHandle& gltf_blob)
 {
     const auto* config = tileset.config;
 
@@ -218,7 +219,7 @@ std::optional<ThreeDTile::Subtile> ThreeDTile::B3dmContent::load_gltf_content(
             {hrz::monitoring::systems::ThreeDTilesLayers, config->global_layer_id});
     }
 
-    load_gltf_blob(ctx, tileset, tile, subtile, gltf_blob, 0, ident);
+    load_gltf_blob(ctx, tileset, tile, content_index, subtile, gltf_blob, 0);
 
     return std::move(subtile);
 }
@@ -321,8 +322,7 @@ ThreeDTile::ContentLoadStatusUpdate ThreeDTile::B3dmContent::work_loading(
         // extended to the end of the create_batched_model_geometry,
         // which copies the content without keeping a reference to it.
         _geometry = {hrz::model::create_batched_model_geometry(
-            _prototype, _object_reference, _feature_reference, subtile.batch_id_offset,
-            subtile.batch_length,
+            _prototype, subtile.object_reference, subtile.feature_reference, subtile.batch_length,
             subtile.batches_to_feature_ids.hashes().get_data().unsafe_as_span())};
 
         hrz::model::set_batched_selection(

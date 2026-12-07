@@ -5,8 +5,10 @@
 
 #include <rapidjson/document.h>
 
+#include <array>
 #include <optional>
 #include <span>
+#include <string_view>
 
 namespace hrz::json
 {
@@ -17,14 +19,13 @@ inline const rapidjson::Value& get_member_or_null(const rapidjson::Value& node, 
 {
     if (!node.IsObject()) return NullValue;
 
-    auto it = node.FindMember(name);
-    if (it == node.MemberEnd())
+    if (const auto it = node.FindMember(name); it != node.MemberEnd())
     {
-        return NullValue;
+        return it->value;
     }
     else
     {
-        return it->value;
+        return NullValue;
     }
 }
 
@@ -125,7 +126,7 @@ inline std::optional<uint64_t> as_uint64(const rapidjson::Value& node)
     }
 }
 
-inline std::optional<const char*> as_str(const rapidjson::Value& node)
+inline std::optional<std::string_view> as_str(const rapidjson::Value& node)
 {
     if (!node.IsString())
     {
@@ -133,14 +134,14 @@ inline std::optional<const char*> as_str(const rapidjson::Value& node)
     }
     else
     {
-        return node.GetString();
+        return {std::string_view{node.GetString(), node.GetStringLength()}};
     }
 }
 
 template<typename T>
 struct EnumVariant
 {
-    const char* name;
+    std::string_view name;
     T value;
 };
 
@@ -149,14 +150,14 @@ inline std::optional<T> as_str_enum(
     const rapidjson::Value& node,
     std::span<const EnumVariant<T>> variants)
 {
-    std::optional<const char*> str_opt = as_str(node);
+    auto str_opt = as_str(node);
     if (!str_opt.has_value())
     {
         return std::nullopt;
     }
     for (int i = 0; i < variants.size(); i++)
     {
-        if (strcmp(variants[i].name, str_opt.value()) == 0)
+        if (variants[i].name == str_opt.value())
         {
             return variants[i].value;
         }
@@ -183,6 +184,15 @@ size_t copy_array_values(
 template<typename T, size_t N>
 inline bool copy_array_values_fixed(
     std::span<T, N> values,
+    const rapidjson::Value& array,
+    T default_value = T{})
+{
+    return copy_array_values(values, array, default_value) == N;
+}
+
+template<typename T, size_t N>
+inline bool copy_array_values_fixed(
+    std::array<T, N>& values,
     const rapidjson::Value& array,
     T default_value = T{})
 {
@@ -264,16 +274,16 @@ inline double get_double_or(const rapidjson::Value& node, const char* name, doub
     return get_double(node, name).value_or(default_value);
 }
 
-inline std::optional<const char*> get_str(const rapidjson::Value& node, const char* name)
+inline std::optional<std::string_view> get_str(const rapidjson::Value& node, const char* name)
 {
     const auto& child = get_member_or_null(node, name);
     return as_str(child);
 }
 
-inline const char* get_str_or(
+inline std::string_view get_str_or(
     const rapidjson::Value& node,
     const char* name,
-    const char* default_value)
+    std::string_view default_value)
 {
     return get_str(node, name).value_or(default_value);
 }

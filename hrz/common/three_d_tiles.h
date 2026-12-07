@@ -5,6 +5,7 @@
 
 #include "hrz/common/geo.h"
 #include "hrz/common/maths.h"
+#include "hrz/fnd/inlined_vector.h"
 #include "hrz/protocol/attributes/transform.pb.h"
 
 #include <lin_maths.h>
@@ -120,23 +121,34 @@ struct ThreeDTilesTilesetDescriptor
         }
     };
 
+    struct Content
+    {
+        std::string uri;
+        std::optional<Range> range;
+
+        // Same as the tile's if the content did not define its own.
+        BoundingVolume bounding_volume;
+
+        // Computed from the content bounding volume if there is one, or from the tile's
+        // bounding volume otherwise.
+        std::optional<lm::dvec3> horizon_occlusion_point;
+    };
+
     struct Tile
     {
         lm::dmat4 transform;
         BoundingVolume bounding_volume;
+        std::optional<lm::dvec3> horizon_occlusion_point;
         double geometric_error;
         RefinementType refinement_type;
-        std::string uri;
-        std::optional<Range> range;
-        // Computed from the content bounding volume if there is one, or from the tile's
-        // bounding volume otherwise.
-        std::optional<lm::dvec3> horizon_occlusion_point;
         // Index in `viewer_bounding_volumes`, or NO_BOUNDING_VOLUME.
         uint32_t viewer_bounding_volume_index = NO_BOUNDING_VOLUME;
         uint32_t parent_index;
         uint32_t child_count;
         uint32_t first_child_link_index;
         uint32_t depth;
+
+        hrz::InlinedVector<Content, 1> contents;
     };
 
     std::vector<Tile> tiles;
@@ -146,6 +158,7 @@ struct ThreeDTilesTilesetDescriptor
     std::vector<uint32_t> child_links;
     double geometric_error;
     bool allow_gltf_content;
+    bool allow_multiple_contents;
     GltfUpAxis gltf_up_axis;
 };
 

@@ -475,7 +475,7 @@ hrz::RenderRequest ThreeDTilesSystem::work_loaded_tilesets(const WorkContext& ct
         const auto* config = tileset->config;
         tileset_ctx.visiting_in =
             config->visibility_constraints_result.satisfied_in & config->scene_views_bitset;
-        render_request |= work_loaded_tileset(tileset, handle, tileset_ctx);
+        render_request |= work_loaded_tileset(tileset, tileset_ctx);
     }
 
     return render_request;
@@ -483,7 +483,6 @@ hrz::RenderRequest ThreeDTilesSystem::work_loaded_tilesets(const WorkContext& ct
 
 hrz::RenderRequest ThreeDTilesSystem::work_loaded_tileset(
     Tileset* tileset,
-    TilesetH tileset_handle,
     const TilesetWorkContext& ctx)
 {
     hrz::RenderRequest render_request;
@@ -504,13 +503,19 @@ hrz::RenderRequest ThreeDTilesSystem::work_loaded_tileset(
         {
             _vector_data_channel.send(
                 hrz::vector_data::messages::ReleaseLayerLoader{
-                    mut_config->vector_data_layer_request_id
+                    .request_id = mut_config->vector_data_layer_request_id.id,
                 });
+            _vector_data_request_id_allocator.release(mut_config->vector_data_layer_request_id);
         }
 
+        mut_config->vector_data_layer_request_id =
+            _vector_data_request_id_allocator.acquire_layer_request_id({
+                .root_tileset = tileset->handle,
+            });
         _vector_data_channel.send(
             hrz::vector_data::messages::LoadLayer{
-                mut_config->vector_data_layer_request_id, mut_config->vector_data_layer_id
+                .request_id = mut_config->vector_data_layer_request_id.id,
+                .layer_id = mut_config->vector_data_layer_id
             });
         mut_config->vector_data_layer_status = TilesetConfig::VectorDataLayerStatus::LOADING;
 
@@ -519,7 +524,7 @@ hrz::RenderRequest ThreeDTilesSystem::work_loaded_tileset(
 
     for (const auto tile_index : tileset->active_tiles)
     {
-        render_request |= work_tile_content(tileset, tileset_handle, tile_index, ctx);
+        render_request |= work_tile_content(tileset, tile_index, ctx);
     }
 
     render_request |= work_root_tile_refinement(tileset, ctx);
@@ -640,7 +645,6 @@ hrz::RenderRequest ThreeDTilesSystem::work_root_tile_refinement(
 
 hrz::RenderRequest ThreeDTilesSystem::work_tile_content(
     Tileset* tileset,
-    TilesetH tileset_handle,
     uint32_t tile_index,
     const TilesetWorkContext& ctx)
 {
@@ -652,8 +656,8 @@ hrz::RenderRequest ThreeDTilesSystem::work_tile_content(
     }
 
     hrz::RenderRequest render_request;
-    render_request |= work_tile_load_status(tileset, tileset_handle, tile_index, tile, ctx);
-    render_request |= work_tile_styling(tileset, tile, ctx);
+    render_request |= work_tile_load_status(tileset, tile_index, tile, ctx);
+    render_request |= work_tile_styling(*tileset, tile, ctx);
     return render_request;
 }
 
