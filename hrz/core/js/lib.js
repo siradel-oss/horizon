@@ -456,8 +456,22 @@ var LibraryHorizon = {
                 if (entry.devicePixelContentBoxSize) {
                     deviceWidth = entry.devicePixelContentBoxSize[0].inlineSize;
                     deviceHeight = entry.devicePixelContentBoxSize[0].blockSize;
-                    cssWidth = deviceWidth / window.devicePixelRatio;
-                    cssHeight = deviceHeight / window.devicePixelRatio;
+                    cssWidth = entry.contentBoxSize[0].inlineSize;
+                    cssHeight = entry.contentBoxSize[0].blockSize;
+
+                    // Browser device simulators report the simulated ratio through devicePixelRatio,
+                    // but keep the screen's actual ratio in devicePixelContentBoxSize. Events are
+                    // scaled with devicePixelRatio, so when the two disagree beyond pixel snapping,
+                    // size the canvas from it too.
+                    const expectedWidth = Math.round(cssWidth * window.devicePixelRatio);
+                    const expectedHeight = Math.round(cssHeight * window.devicePixelRatio);
+                    if (
+                        Math.abs(deviceWidth - expectedWidth) > 1 ||
+                        Math.abs(deviceHeight - expectedHeight) > 1
+                    ) {
+                        deviceWidth = expectedWidth;
+                        deviceHeight = expectedHeight;
+                    }
                 } else {
                     if (entry.contentBoxSize) {
                         if (entry.contentBoxSize[0]) {

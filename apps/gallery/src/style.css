@@ -66,6 +66,8 @@
     --theme-color-surface-container-highest: rgb(52 52 52);
 }
 
+@custom-variant split (@media (width >= 64rem) or (orientation: landscape));
+
 @theme {
     --text-mDisplayLarge: 57px;
     --text-mDisplayLarge--line-height: 64px;
