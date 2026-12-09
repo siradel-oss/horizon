@@ -26,15 +26,13 @@
 namespace lm
 {
 
-template<typename T>
-concept Arithmetic = std::is_arithmetic_v<T>;
+template<typename T> concept Arithmetic = std::is_arithmetic_v<T>;
 
 template<typename From, typename To>
 concept ConvertibleToWithoutNarrowing = std::convertible_to<From, To> && std::is_scalar_v<From>
     && std::is_scalar_v<To> && requires(From t) { To{t}; };
 
-template<typename T>
-concept Signed = std::is_signed_v<T>;
+template<typename T> concept Signed = std::is_signed_v<T>;
 
 template<Signed T>
 constexpr T sign(T v)

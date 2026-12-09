@@ -38,7 +38,6 @@ constexpr size_t INACTIVE_FRAMES_BEFORE_CAPTURE = 2;
 
 enum ExitCode
 {
-
 #define DEFINE_EXIT_CODE(NAME, VALUE) NAME = VALUE,
     EXIT_CODES
 #undef DEFINE_EXIT_CODE

@@ -399,8 +399,8 @@ void generate_polygon_geometry(
 
                     hrz::clip_triangle<double>(
                         p0.xy, p1.xy, p2.xy, p0.z, p1.z, p2.z, tile_bounds,
-                        [&](const lm::dvec2 & a, const lm::dvec2 & b, const lm::dvec2 & c,
-                            double az, double bz, double cz)
+                        [&](const lm::dvec2& a, const lm::dvec2& b, const lm::dvec2& c, double az,
+                            double bz, double cz)
                         {
                             auto get_index = [&](const lm::dvec2& v,
                                                  double z) -> std::optional<uint32_t>

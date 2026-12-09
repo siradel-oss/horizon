@@ -148,10 +148,10 @@ extern "C"
         pl_TransformFlags_AdjustSrcAxis = pl_TransformFlags_AdjustSrcAxis_Bit,
         pl_TransformFlags_AdjustDstAxis = pl_TransformFlags_AdjustDstAxis_Bit,
         pl_TransformFlags_Reproject = pl_TransformFlags_Reproject_Bit,
-        pl_TransformFlags_ConvertEllipsoid =
-            pl_TransformFlags_Reproject | pl_TransformFlags_ConvertEllipsoid_Bit,
-        pl_TransformFlags_ShiftDatum =
-            pl_TransformFlags_ConvertEllipsoid | pl_TransformFlags_ShiftDatum_Bit,
+        pl_TransformFlags_ConvertEllipsoid = pl_TransformFlags_Reproject
+            | pl_TransformFlags_ConvertEllipsoid_Bit,
+        pl_TransformFlags_ShiftDatum = pl_TransformFlags_ConvertEllipsoid
+            | pl_TransformFlags_ShiftDatum_Bit,
     } pl_TransformFlags;
 
     // Matrices are column-major

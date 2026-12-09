@@ -12,4 +12,4 @@ enum class JobResult
     FAILURE,
 };
 
-}
+} // namespace hrz_jobs

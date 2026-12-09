@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=./tools/clang_format_schema/clang-format-23.1.7.json
 ---
 Language:        Cpp
 AccessModifierOffset: -4
@@ -19,9 +20,10 @@ AllowAllParametersOfDeclarationOnNextLine: false
 AllowShortBlocksOnASingleLine: false
 AllowShortCaseLabelsOnASingleLine: true
 AllowShortFunctionsOnASingleLine: Inline
-AllowShortLambdasOnASingleLine: All
 AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLambdasOnASingleLine: All
 AllowShortLoopsOnASingleLine: false
+AllowShortRecordOnASingleLine: Empty
 BreakAfterReturnType: None
 AlwaysBreakBeforeMultilineStrings: true
 BreakTemplateDeclarations: Yes
@@ -45,15 +47,14 @@ BraceWrapping:
   SplitEmptyRecord: true
   SplitEmptyNamespace: true
 BreakAfterAttributes: Leave
+BreakAfterJavaFieldAnnotations: false
 BreakBeforeBinaryOperators: NonAssignment
 BreakBeforeBraces: Allman
-BreakBeforeInheritanceComma: false
+BreakBeforeConceptDeclarations: Allowed
 BreakBeforeTemplateCloser: true
-BreakInheritanceList: AfterColon
 BreakBeforeTernaryOperators: true
-BreakConstructorInitializersBeforeComma: false
 BreakConstructorInitializers: AfterColon
-BreakAfterJavaFieldAnnotations: false
+BreakInheritanceList: AfterColon
 BreakStringLiterals: true
 ColumnLimit:     100
 CommentPragmas:  '^ IWYU pragma:'
@@ -87,6 +88,7 @@ IndentAccessModifiers: false
 IndentCaseLabels: true
 IndentExternBlock: Indent
 IndentPPDirectives: AfterHash
+IndentRequiresClause: true
 IndentWidth:     4
 IndentWrappedFunctionNames: false
 InsertNewlineAtEOF: true
@@ -95,7 +97,7 @@ IntegerLiteralSeparator: # Would like to use this, but not available in C (until
   Binary: 0
   Decimal: 0
   Hex: 0
-#  DecimalMinDigits: 6
+  # DecimalMinDigits: 6
 KeepEmptyLines:
   AtEndOfFile: false
   AtStartOfBlock: false
@@ -130,6 +132,8 @@ PointerAlignment: Left
 QualifierAlignment: Left
 ReferenceAlignment: Left
 ReflowComments:  true
+RequiresClausePosition: OwnLine
+RequiresExpressionIndentation: OuterScope
 SeparateDefinitionBlocks: Always
 SortIncludes:    true
 SortUsingDeclarations: true
@@ -141,8 +145,15 @@ SpaceBeforeAssignmentOperators: true
 SpaceBeforeCaseColon: false
 SpaceBeforeCpp11BracedList: false
 SpaceBeforeCtorInitializerColon: true
+SpaceBeforeEnumUnderlyingTypeColon: true
 SpaceBeforeInheritanceColon: true
-SpaceBeforeParens: ControlStatements
+SpaceBeforeParensOptions:
+  AfterControlStatements: true
+  AfterOverloadedOperator: false
+  AfterPlacementOperator: true
+  AfterRequiresInClause: true
+  AfterRequiresInExpression: true
+  AfterNot: true
 SpaceBeforeRangeBasedForLoopColon: true
 SpacesBeforeTrailingComments: 1
 SpacesInAngles:  false

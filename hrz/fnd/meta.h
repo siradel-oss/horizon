@@ -61,8 +61,7 @@ struct overload : Ts...
 template<typename... Ts>
 overload(Ts...) -> overload<Ts...>;
 
-template<typename T, typename... Ts>
-concept is_one_of = (std::same_as<T, Ts> || ...);
+template<typename T, typename... Ts> concept is_one_of = (std::same_as<T, Ts> || ...);
 
 template<typename T, typename R>
 concept BooleanInvocable = requires(T t) {

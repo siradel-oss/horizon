@@ -65,8 +65,8 @@ enum
 
 enum
 {
-    SamplerTessellation =
-        hrz::vector_flat_overlay::SamplerOverlayStart + HRZ_S_MAX_OVERLAY_CASCADES,
+    SamplerTessellation = hrz::vector_flat_overlay::SamplerOverlayStart
+        + HRZ_S_MAX_OVERLAY_CASCADES,
     SamplerHeightLut,
     SamplerNormalLut,
     SamplerImageryStart,

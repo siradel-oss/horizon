@@ -32,7 +32,6 @@ using hrz::three_d_tiles::GltfUpAxis;
 
 enum Extension
 {
-
 #define EXTENSION(name) Ext_##name,
     SUPPORTED_EXTENSIONS
 #undef EXTENSION
@@ -419,7 +418,7 @@ unsigned int parse_tile(
         kRefinementTypeVariants[] = {
             {"ADD", hrz::three_d_tiles::RefinementType::ADD},
             {"REPLACE", hrz::three_d_tiles::RefinementType::REPLACE},
-        };
+    };
 
     const auto refinement_type = json::get_str_enum_or<hrz::three_d_tiles::RefinementType>(
         tile_node, "refine", kRefinementTypeVariants, parent_refinement_type);

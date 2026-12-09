@@ -28,7 +28,6 @@ namespace debug_draw
 
 enum Group
 {
-
 #define HRZ_DEBUG_DRAW_GROUP(NAME) Group_##NAME,
     HRZ_DEBUG_DRAW_GROUPS
 #undef HRZ_DEBUG_DRAW_GROUP

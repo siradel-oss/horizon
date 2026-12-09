@@ -45,7 +45,6 @@ static constexpr size_t MAX_MATERIAL_VARIANTS = 64;
 
 enum GltfExtension
 {
-
 #define EXTENSION(name) name,
     SUPPORTED_EXTENSIONS
 #undef EXTENSION
