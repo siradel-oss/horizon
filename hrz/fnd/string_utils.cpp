@@ -430,32 +430,56 @@ size_t encode_code_point_to_utf8(uint32_t code_point, std::span<char> buffer)
 #undef CHECK_BUFFER_SIZE
 }
 
-std::string sanitize_named_fmt_arguments(
-    std::string fmt_string,
-    std::span<const std::string_view> valid_args)
+std::string expand_template(
+    std::string_view str,
+    std::span<const TemplateArg> args,
+    TemplateNameMatching matching)
 {
-    size_t start = 0;
-    while (true)
+    std::string result;
+    result.reserve(str.size());
+
+    size_t pos = 0;
+    while (pos < str.size())
     {
-        start = fmt_string.find('{', start);
-        if (start == std::string::npos) break;
+        const size_t start = str.find('{', pos);
+        if (start == std::string_view::npos) break;
 
-        const size_t end = fmt_string.find('}', start);
-        if (end == std::string::npos) break;
+        // The variable name ends at the next closing brace. If another opening brace comes
+        // first, the current one is a literal.
+        const size_t end = str.find_first_of("{}", start + 1);
+        if (end == std::string_view::npos) break;
 
-        auto substitution = std::string_view(fmt_string).substr(start + 1, end - start - 1);
-
-        if (std::ranges::find(valid_args, substitution) == valid_args.end())
+        if (str[end] == '{')
         {
-            fmt_string.erase(start, end - start + 1);
+            result.append(str.substr(pos, end - pos));
+            pos = end;
+            continue;
         }
-        else
+
+        result.append(str.substr(pos, start - pos));
+
+        const auto name = str.substr(start + 1, end - start - 1);
+        const auto it = std::ranges::find_if(
+            args,
+            [&](const TemplateArg& arg)
+            {
+                return matching == TemplateNameMatching::CaseInsensitive ? iequals(arg.name, name)
+                                                                         : arg.name == name;
+            });
+        if (it != args.end())
         {
-            start = end;
+            result.append(it->value());
         }
+
+        pos = end + 1;
     }
 
-    return fmt_string;
+    if (pos < str.size())
+    {
+        result.append(str.substr(pos));
+    }
+
+    return result;
 }
 
 // We want to parse things like "1.0" as 1. We can't just parse as double then

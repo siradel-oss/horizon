@@ -11,10 +11,17 @@ namespace hrz_jobs
 
 struct WmtsResourceParams
 {
+    struct Dimension
+    {
+        std::string name;
+        std::string value;
+    };
+
     std::string wmts_url;
     hrz::blobs::BlobHandle raw_xml;
     std::string layer_identifier;
     std::string style_identifier;
+    std::vector<Dimension> dimensions;
     std::string image_format;
 };
 

@@ -6,12 +6,14 @@
 #include "hrz/core/jobs/parse_tilemap_resource.h"
 #include "hrz/core/planet/raster_provider.h"
 #include "hrz/core/planet/tile_fetcher.h"
+#include "hrz/fnd/string_utils.h"
 
 #include <pugixml.hpp>
 
 #include <cassert>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace
@@ -42,8 +44,12 @@ struct TilesetTileUrlGenerator : public hrz::TileUrlGenerator
         const uint32_t tile_count = 1 << z;
         const uint32_t ry = tile_count - y - 1;
 
-        return fmt::format(
-            fmt::runtime(pattern), fmt::arg("x", x), fmt::arg("y", y), fmt::arg("ry", ry));
+        const hrz::str::TemplateArg args[] = {
+            {"x", std::to_string(x)},
+            {"y", std::to_string(y)},
+            {"ry", std::to_string(ry)},
+        };
+        return hrz::str::expand_template(pattern, args);
     }
 
 private:

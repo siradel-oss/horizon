@@ -8,6 +8,7 @@
 #include "hrz/core/jobs/context.h"
 #include "hrz/core/jobs/job_result.h"
 #include "hrz/core/jobs/ogc_utils.h"
+#include "hrz/fnd/inlined_vector.h"
 #include "hrz/fnd/log.h"
 #include "hrz/fnd/string_utils.h"
 #include "hrz/fnd/url_utils.h"
@@ -21,6 +22,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -131,6 +133,9 @@ std::optional<GetTileMethod> find_get_tile_method(const pugi::xml_node& root_nod
 
     for (const auto& operation_node : operations_metadata_node.children("ows:Operation"))
     {
+        const auto name = operation_node.attribute("name").as_string("");
+        if (std::strcmp(name, "GetTile") != 0) continue;
+
         const auto& dcp_node = operation_node.child("ows:DCP");
         if (!dcp_node) continue;
 
@@ -155,7 +160,8 @@ std::optional<GetTileMethod> find_get_tile_method(const pugi::xml_node& root_nod
             {
                 const auto value = value_node.child_value();
 
-                if (std::strcmp(value, "RESTful") == 0)
+                // "REST" is not spec compliant, but is in common use.
+                if (std::strcmp(value, "RESTful") == 0 || std::strcmp(value, "REST") == 0)
                 {
                     return {{hrz_jobs::WmtsGetTileMethod::GET_RESTFUL, href}};
                 }
@@ -168,6 +174,51 @@ std::optional<GetTileMethod> find_get_tile_method(const pugi::xml_node& root_nod
     }
 
     return std::nullopt;
+}
+
+// Collects the dimensions of a layer (e.g. time, elevation), which ResourceURL templates
+// reference by identifier, e.g. "{Time}". Each dimension takes its default value, or its
+// first value if no default is given.
+// Values are percent-encoded.
+hrz::InlinedVector<hrz::str::TemplateArg, 3> find_dimension_args(
+    const pugi::xml_node& layer_node,
+    std::span<const hrz_jobs::WmtsResourceParams::Dimension> param_dimensions)
+{
+    hrz::InlinedVector<hrz::str::TemplateArg, 3> args;
+
+    for (const auto& dimension_node : layer_node.children("Dimension"))
+    {
+        const char* identifier = dimension_node.child_value("ows:Identifier");
+        if (std::strcmp(identifier, "") == 0) continue;
+
+        const char* value = nullptr;
+
+        for (const auto& param_dimension : param_dimensions)
+        {
+            if (std::strcmp(identifier, param_dimension.name.c_str()) == 0)
+            {
+                value = param_dimension.value.c_str();
+            }
+        }
+
+        if (value == nullptr)
+        {
+            value = dimension_node.child_value("Default");
+            if (std::strcmp(value, "") == 0)
+            {
+                value = dimension_node.child_value("Value");
+            }
+
+            if (std::strcmp(value, "") == 0)
+            {
+                HRZ_LOG_WARNING("No value found for WMTS dimension \"{}\"", identifier);
+            }
+        }
+
+        args.push_back({identifier, hrz::url::percent_encode(value)});
+    }
+
+    return args;
 }
 
 struct TileMatrix
@@ -641,20 +692,24 @@ hrz_jobs::JobResult run(
 
             if (get_tile_method->method == hrz_jobs::WmtsGetTileMethod::GET_RESTFUL)
             {
+                hrz::InlinedVector<hrz::str::TemplateArg, 8> template_args = {
+                    {"Style", hrz::url::percent_encode(style_name)},
+                    {"TileMatrixSet", hrz::url::percent_encode(matrix_set.identifier)},
+                    {"TileMatrix", "{z}"},
+                    {"TileRow", "{y}"},
+                    {"TileCol", "{x}"},
+                };
+                std::ranges::copy(
+                    find_dimension_args(layer_node, params.dimensions),
+                    std::back_inserter(template_args));
+
                 for (const auto& layer_url_template : url_templates)
                 {
-                    static constexpr std::string_view kValidArgs[] = {
-                        "Style", "TileMatrixSet", "TileMatrix", "TileRow", "TileCol"
-                    };
-                    std::string url_template =
-                        hrz::str::sanitize_named_fmt_arguments(layer_url_template, kValidArgs);
-                    url_template = fmt::format(
-                        fmt::runtime(layer_url_template), fmt::arg("Style", style_name),
-                        fmt::arg("TileMatrixSet", matrix_set.identifier),
-                        fmt::arg("TileMatrix", "{z}"), fmt::arg("TileRow", "{y}"),
-                        fmt::arg("TileCol", "{x}"));
-
-                    response.url_patterns.push_back(url_template);
+                    // Some servers do not follow the case used in the specification.
+                    response.url_patterns.push_back(
+                        hrz::str::expand_template(
+                            layer_url_template, template_args,
+                            hrz::str::TemplateNameMatching::CaseInsensitive));
                 }
             }
             else if (get_tile_method->method == hrz_jobs::WmtsGetTileMethod::GET_KVP)
@@ -672,13 +727,8 @@ hrz_jobs::JobResult run(
                     "layer={Layer}&style={Style}&format={Format}&"
                     "TileMatrixSet={TileMatrixSet}&TileMatrix={TileMatrix}&"
                     "TileRow={TileRow}&TileCol={TileCol}",
-                    fmt::arg(
-                        "Protocol", fmt::basic_string_view<char>(protocol.data(), protocol.size())),
-                    fmt::arg(
-                        "Authority",
-                        fmt::basic_string_view<char>(authority.data(), authority.size())),
-                    fmt::arg("Path", fmt::basic_string_view<char>(path.data(), path.size())),
-                    fmt::arg("Query", fmt::basic_string_view<char>(query.data(), query.size())),
+                    fmt::arg("Protocol", protocol), fmt::arg("Authority", authority),
+                    fmt::arg("Path", path), fmt::arg("Query", query),
                     fmt::arg("And", add_and ? "&" : ""), fmt::arg("Version", wmts_version),
                     fmt::arg("Layer", hrz::url::percent_encode(layer_identifier)),
                     fmt::arg("Style", hrz::url::percent_encode(style_name)),
@@ -686,6 +736,16 @@ hrz_jobs::JobResult run(
                     fmt::arg("TileMatrixSet", hrz::url::percent_encode(matrix_set.identifier)),
                     fmt::arg("TileMatrix", "{z}"), fmt::arg("TileRow", "{y}"),
                     fmt::arg("TileCol", "{x}"));
+
+                for (size_t i = 0; i < params.dimensions.size(); ++i)
+                {
+                    const auto& dimension = params.dimensions.at(i);
+
+                    url_template += '&';
+                    url_template += hrz::url::percent_encode(dimension.name);
+                    url_template += '=';
+                    url_template += hrz::url::percent_encode(dimension.value);
+                }
 
                 response.url_patterns.push_back(url_template);
             }
@@ -704,7 +764,7 @@ hrz_jobs::JobResult run(
 
             for (const auto& identifier : matrix_set.matrix_identifiers)
             {
-                response.matrix_identifiers.push_back(identifier);
+                response.matrix_identifiers.push_back(hrz::url::percent_encode(identifier));
             }
 
             auto& geometry = response.geometry;

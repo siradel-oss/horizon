@@ -6,6 +6,9 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+#include <vector>
+
 using namespace hrz;
 
 TEST(String, rtrim)
@@ -379,18 +382,65 @@ TEST(String, split)
         std::make_pair(std::string_view("hello"), std::string_view("")));
 }
 
-TEST(String, sanitize_named_fmt_arguments)
+TEST(String, expand_template)
 {
-    std::string_view args[] = {"world", "cheese"};
+    using hrz::str::expand_template;
+    using hrz::str::TemplateArg;
+    using hrz::str::TemplateNameMatching;
 
-    EXPECT_EQ("hello  world", hrz::str::sanitize_named_fmt_arguments("hello {cheese} world", {}));
+    const TemplateArg args[] = {{"x", "12"}, {"Time", "current"}, {"empty", ""}};
+
+    EXPECT_EQ("", expand_template("", args));
+    EXPECT_EQ("no variables", expand_template("no variables", args));
+    EXPECT_EQ("a/12/current/", expand_template("a/{x}/{Time}/{empty}", args));
+    EXPECT_EQ("1212", expand_template("{x}{x}", args));
+
+    // Unknown variables are removed.
+    EXPECT_EQ("a//b", expand_template("a/{unknown}/b", args));
+    EXPECT_EQ("a//b", expand_template("a/{}/b", args));
+
+    // Case sensitivity.
+    EXPECT_EQ("/", expand_template("{time}/{X}", args));
     EXPECT_EQ(
-        "hello {cheese} world",
-        hrz::str::sanitize_named_fmt_arguments("hello {cheese} world", args));
-    EXPECT_EQ(" {world} ", hrz::str::sanitize_named_fmt_arguments("{a} {world} {b}", args));
-    EXPECT_EQ("", hrz::str::sanitize_named_fmt_arguments("", args));
-    EXPECT_EQ("", hrz::str::sanitize_named_fmt_arguments("{no}", args));
-    EXPECT_EQ("{world}", hrz::str::sanitize_named_fmt_arguments("{world}", args));
+        "current/12", expand_template("{time}/{X}", args, TemplateNameMatching::CaseInsensitive));
+
+    // Strings that would make fmt fail are kept as is, and never interpreted as format specs.
+    EXPECT_EQ("a}b", expand_template("a}b", args));
+    EXPECT_EQ("a{b", expand_template("a{b", args));
+    EXPECT_EQ("{", expand_template("{", args));
+    EXPECT_EQ("}{", expand_template("}{", args));
+    EXPECT_EQ("{12}", expand_template("{{x}}", args));
+    EXPECT_EQ("{a12", expand_template("{a{x}", args));
+    EXPECT_EQ("", expand_template("{x:>1000000000}", args));
+    EXPECT_EQ("", expand_template("{0}", args));
+
+    // Values are not expanded again.
+    const TemplateArg nested_args[] = {{"a", "{b}"}, {"b", "B"}};
+    EXPECT_EQ("{b}B", expand_template("{a}{b}", nested_args));
+
+    // Arguments can borrow or own their value.
+    const std::string borrowed = "borrowed";
+    const TemplateArg mixed_args[] = {
+        {"literal", "lit"},
+        {"view", std::string_view("view")},
+        {"borrowed", borrowed},
+        {"owned", std::string(100, 'o')}, // Long enough to avoid the small string optimisation.
+    };
+    EXPECT_EQ(
+        "lit/view/borrowed/" + std::string(100, 'o'),
+        expand_template("{literal}/{view}/{borrowed}/{owned}", mixed_args));
+    EXPECT_EQ(borrowed.data(), mixed_args[2].value().data());
+
+    // Owned values survive copies and moves of the argument.
+    static constexpr std::string_view kNames[] = {"v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7"};
+    std::vector<TemplateArg> moved_args;
+    for (size_t i = 0; i < std::size(kNames); ++i)
+    {
+        moved_args.push_back({kNames[i], std::to_string(i) + std::string(50, '.')});
+    }
+    const std::vector<TemplateArg> copied_args = moved_args;
+    moved_args.clear();
+    EXPECT_EQ("3" + std::string(50, '.'), expand_template("{v3}", copied_args));
 }
 
 TEST(String, parse_int)

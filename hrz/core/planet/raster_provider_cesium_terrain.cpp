@@ -15,7 +15,6 @@
 #include "hrz/fnd/json_utils.h"
 #include "hrz/fnd/string_utils.h"
 
-#include <fmt/format.h>
 #include <lin_maths.h>
 #include <rapidjson/document.h>
 
@@ -56,8 +55,12 @@ struct TileUrlGenerator : public hrz::TileUrlGenerator
             y = tile_count - y - 1;
         }
 
-        return fmt::format(
-            fmt::runtime(url_pattern), fmt::arg("x", x), fmt::arg("y", y), fmt::arg("z", z));
+        const hrz::str::TemplateArg args[] = {
+            {"x", std::to_string(x)},
+            {"y", std::to_string(y)},
+            {"z", std::to_string(z)},
+        };
+        return hrz::str::expand_template(url_pattern, args);
     }
 };
 
@@ -346,14 +349,10 @@ private:
             {
                 if (pattern.IsString())
                 {
-                    static constexpr std::string_view kValidArgs[] = {"x", "y", "z", "version"};
-                    url_patterns.push_back(base_url.derive(
-                        fmt::format(
-                            fmt::runtime(
-                                hrz::str::sanitize_named_fmt_arguments(
-                                    pattern.GetString(), kValidArgs)),
-                            fmt::arg("x", "{x}"), fmt::arg("y", "{y}"), fmt::arg("z", "{z}"),
-                            fmt::arg("version", version))));
+                    const hrz::str::TemplateArg args[] =
+                        {{"x", "{x}"}, {"y", "{y}"}, {"z", "{z}"}, {"version", version}};
+                    url_patterns.push_back(
+                        base_url.derive(hrz::str::expand_template(pattern.GetString(), args)));
                 }
             }
         }

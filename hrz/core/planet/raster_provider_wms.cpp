@@ -28,8 +28,6 @@ struct UrlGenerator : public hrz::TileUrlGenerator
         const hrz::planet::TiledRasterGeometry& geometry) :
         url_template(url_template_), geometry(geometry)
     {
-        static constexpr std::string_view kValidArgs[] = {"west", "south", "east", "north"};
-        url_template = hrz::str::sanitize_named_fmt_arguments(url_template, kValidArgs);
     }
 
     std::string make_url(uint32_t x, uint32_t y, uint32_t z) override
@@ -89,9 +87,13 @@ struct UrlGenerator : public hrz::TileUrlGenerator
             return "";
         }
 
-        return fmt::format(
-            fmt::runtime(url_template), fmt::arg("west", west), fmt::arg("south", south),
-            fmt::arg("east", east), fmt::arg("north", north));
+        const hrz::str::TemplateArg args[] = {
+            {"west", fmt::to_string(west)},
+            {"south", fmt::to_string(south)},
+            {"east", fmt::to_string(east)},
+            {"north", fmt::to_string(north)},
+        };
+        return hrz::str::expand_template(url_template, args);
     }
 
 private:

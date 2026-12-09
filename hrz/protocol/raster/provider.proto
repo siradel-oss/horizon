@@ -113,26 +113,32 @@ message TmsRasterProviderParams {
     uint32            tile_cache_size           = 6;
 }
 
+message WmtsDimension {
+    string name  = 1;
+    string value = 2;
+}
+
 message WmtsRasterProviderParams {
     // URL of the Capabilities resource.
-    string            url                      = 1;
-    HttpHeaderList    http_headers             = 2;
-    string            attribution              = 10;
+    string                 url                      = 1;
+    HttpHeaderList         http_headers             = 2;
+    string                 attribution              = 10;
 
-    string            layer_identifier         = 3;
+    string                 layer_identifier         = 3;
     // The empty string selects the default style of the layer.
-    string            style_identifier         = 4;
+    string                 style_identifier         = 4;
+    repeated WmtsDimension dimensions               = 13;
     // Image format selection override (MIME type).
     // Leave empty to let the system decide on a format automatically.
-    string            source_image_format      = 5;
-    ImageFormat       image_format             = 6;
-    string            mime_type_override       = 12;
-    RasterNodata      nodata                   = 11;
-    MissingTilePolicy missing_tile_policy      = 7;
+    string                 source_image_format      = 5;
+    ImageFormat            image_format             = 6;
+    string                 mime_type_override       = 12;
+    RasterNodata           nodata                   = 11;
+    MissingTilePolicy      missing_tile_policy      = 7;
     // Override global setting for tile cache size.
-    bool              override_tile_cache_size = 9;
+    bool                   override_tile_cache_size = 9;
     // Tile cache size when the global setting is overridden.
-    uint32            tile_cache_size          = 8;
+    uint32                 tile_cache_size          = 8;
 }
 
 message WmsStyledLayer {

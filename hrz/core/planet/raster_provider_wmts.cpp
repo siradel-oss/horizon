@@ -23,16 +23,11 @@ struct UrlGenerator : public hrz::TileUrlGenerator
     {
         assert(this->url_patterns.size() > 0);
         assert(this->tileset_identifiers.size() > 0);
-        static constexpr std::string_view kValidArgs[] = {"z", "x", "y", "ry"};
-        for (auto& pattern : this->url_patterns)
-        {
-            pattern = hrz::str::sanitize_named_fmt_arguments(pattern, kValidArgs);
-        }
     }
 
     std::string make_url(uint32_t x, uint32_t y, uint32_t z) override
     {
-        if (z > tileset_identifiers.size())
+        if (z >= tileset_identifiers.size())
         {
             HRZ_LOG_ERROR("Cannot generate URL for z={}", z);
             z = 0;
@@ -47,9 +42,13 @@ struct UrlGenerator : public hrz::TileUrlGenerator
         const uint32_t tile_count = 1 << z;
         const uint32_t ry = tile_count - y - 1;
 
-        return fmt::format(
-            fmt::runtime(pattern), fmt::arg("z", identifier), fmt::arg("x", x), fmt::arg("y", y),
-            fmt::arg("ry", ry));
+        const hrz::str::TemplateArg args[] = {
+            {"z", identifier},
+            {"x", std::to_string(x)},
+            {"y", std::to_string(y)},
+            {"ry", std::to_string(ry)},
+        };
+        return hrz::str::expand_template(pattern, args);
     }
 
 private:
@@ -100,6 +99,13 @@ public:
         download_ticket(0),
         raster_id(raster_id)
     {
+        for (int i = 0; i < params.dimensions_size(); ++i)
+        {
+            const auto& dimension = params.dimensions(i);
+            dimension_names.emplace_back(dimension.name());
+            dimension_values.emplace_back(dimension.value());
+        }
+
         if (!params.mime_type_override().empty())
         {
             mime_type_override = params.mime_type_override();
@@ -223,6 +229,11 @@ public:
                     params.wmts_url = url;
                     params.layer_identifier = layer_identifier;
                     params.style_identifier = style_identifier;
+                    for (size_t i = 0; i < dimension_names.size(); ++i)
+                    {
+                        params.dimensions.push_back(
+                            {dimension_names.at(i), dimension_values.at((i))});
+                    }
                     params.image_format = desired_image_format;
                     parsing_ticket = hrz_jobs::add_job_parse_wmts_resource(
                         js, std::move(params), {monitoring::systems::PlanetSurface, raster_id});
@@ -371,6 +382,8 @@ private:
     std::string attribution;
     std::string layer_identifier;
     std::string style_identifier;
+    std::vector<std::string> dimension_names;
+    std::vector<std::string> dimension_values;
     std::string desired_image_format;
     std::optional<std::string> mime_type_override;
     assets_loader::Queue al_queue;

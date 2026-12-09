@@ -5,13 +5,19 @@
 
 #include "hrz/core/clock.h"
 #include "hrz/fnd/flat_hash_map.h"
+#include "hrz/fnd/flat_hash_set.h"
 #include "hrz/fnd/gen_index_pool.h"
 #include "hrz/fnd/gen_object_pool.h"
 #include "hrz/fnd/hash.h"
+#include "hrz/fnd/inlined_vector.h"
 #include "hrz/fnd/intern_string.h"
 #include "hrz/fnd/meta.h"
+#include "hrz/fnd/string_utils.h"
 
-#include <fmt/args.h>
+#include <fmt/format.h>
+
+#include <string>
+#include <utility>
 
 namespace hrz::model
 {
@@ -49,7 +55,7 @@ struct BlobToEmbed
 struct TemplatedBlob
 {
     std::string template_name;
-    fmt::dynamic_format_arg_store<fmt::format_context> params;
+    hrz::InlinedVector<std::pair<const char*, std::string>, 4> params;
     uint32_t load_priority;
     // Map from config handle to blob handle
     hrz::flat_hash_map<uint64_t, BlobLibrary::Handle> blobs;
@@ -180,7 +186,7 @@ public:
         {
             if (blob.has_value())
             {
-                uint64_t handle = _blobs.alloc(EmbeddedBlob{true, blob.value()});
+                uint64_t handle = _blobs.alloc(EmbeddedBlob{true, blob.value(), ""});
                 _all_blobs.insert(handle);
                 return Handle{handle};
             }
@@ -203,7 +209,7 @@ public:
                 uint64_t handle = _blobs.alloc(
                     StreamableBlob{
                         Status::Loaded, 0, load_priority, std::move(full_url), offset, length, 0,
-                        blob.value()
+                        blob.value(), ""
                     });
                 _all_blobs.insert(handle);
                 _can_be_streamed_out(handle);
@@ -220,7 +226,8 @@ public:
                         0,
                         0,
                         0,
-                        {}
+                        {},
+                        ""
                     });
                 _all_blobs.insert(handle);
                 return Handle{handle};
@@ -233,17 +240,16 @@ public:
         std::span<const std::pair<std::string_view, std::string_view>> params,
         uint32_t load_priority) override
     {
-        fmt::dynamic_format_arg_store<fmt::format_context> params_copy;
+        hrz::InlinedVector<std::pair<const char*, std::string>, 4> params_copy;
+        params_copy.reserve(params.size());
         for (const auto& param : params)
         {
-            // fmtlib doesn't copy the argument name so we need to copy it to
-            // ensure it lives long enough. We intern it to deduplicate them.
             const char* intern_param_name = _interner.intern(param.first);
-            params_copy.push_back(fmt::arg(intern_param_name, std::string(param.second)));
+            params_copy.emplace_back(intern_param_name, param.second);
         }
 
         uint64_t handle = _blobs.alloc(
-            TemplatedBlob{std::string(template_name), std::move(params_copy), load_priority});
+            TemplatedBlob{std::string(template_name), std::move(params_copy), load_priority, {}});
         _all_blobs.insert(handle);
         return Handle{handle};
     }
@@ -256,7 +262,7 @@ public:
 
     void _cannot_be_streamed_out(uint64_t handle) { _to_stream_out_since_ms.erase(handle); }
 
-    void _stream_out(AssetsLoader* al, BlobAllocator* ba, uint64_t handle)
+    void _stream_out(AssetsLoader* al, BlobAllocator*, uint64_t handle)
     {
         auto* blob = _blobs.get_object(handle);
         if (blob && std::holds_alternative<StreamableBlob>(*blob))
@@ -612,7 +618,14 @@ public:
                         auto it = cfg->second.templates.find(tpl.template_name);
                         if (it != cfg->second.templates.end())
                         {
-                            std::string configured_url = fmt::vformat(it->second, tpl.params);
+                            hrz::InlinedVector<hrz::str::TemplateArg, 4> args;
+                            args.reserve(tpl.params.size());
+                            for (const auto& [name, value] : tpl.params)
+                            {
+                                args.push_back({name, value});
+                            }
+                            std::string configured_url =
+                                hrz::str::expand_template(it->second, args);
                             inner_handle = add_blob_from_url(
                                 nullptr, configured_url, 0, tpl.load_priority, std::nullopt);
                             tpl.blobs.insert(std::make_pair(cfg_h.o, inner_handle.value()));

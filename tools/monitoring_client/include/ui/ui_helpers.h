@@ -222,6 +222,28 @@ lm::dvec2 compute_text_size(fmt::format_string<Args...> fmt, Args&&... args)
     return ImGui::CalcTextSize(buffer.data());
 }
 
+// Draws already formatted text. Never pass such text as a format string.
+inline void draw_raw_text_centered(
+    ImDrawList* draw_list,
+    lm::dvec2 center,
+    uint32_t col,
+    const char* text)
+{
+    lm::dvec2 text_size = ImGui::CalcTextSize(text);
+    draw_list->AddText(center - text_size / 2.0F, col, text);
+}
+
+// Draws already formatted text. Never pass such text as a format string.
+inline void draw_raw_text_right_aligned(
+    ImDrawList* draw_list,
+    lm::dvec2 right_edge,
+    uint32_t col,
+    const char* text)
+{
+    lm::dvec2 text_size = ImGui::CalcTextSize(text);
+    draw_list->AddText(right_edge - lm::dvec2{text_size.x, 0.0}, col, text);
+}
+
 template<typename... Args>
 void draw_text_centered(
     ImDrawList* draw_list,
@@ -232,9 +254,7 @@ void draw_text_centered(
 {
     auto& buffer = static_fmt_memory_buffer();
     format_buffer(buffer, fmt, std::forward<Args>(args)...);
-
-    lm::dvec2 text_size = ImGui::CalcTextSize(buffer.data());
-    draw_list->AddText(center - text_size / 2.0F, col, buffer.data());
+    draw_raw_text_centered(draw_list, center, col, buffer.data());
 }
 
 template<typename... Args>
@@ -247,9 +267,7 @@ void draw_text_right_aligned(
 {
     auto& buffer = static_fmt_memory_buffer();
     format_buffer(buffer, fmt, std::forward<Args>(args)...);
-
-    lm::dvec2 text_size = ImGui::CalcTextSize(buffer.data());
-    draw_list->AddText(right_edge - lm::dvec2{text_size.x, 0.0}, col, buffer.data());
+    draw_raw_text_right_aligned(draw_list, right_edge, col, buffer.data());
 }
 
 void help_marker(const char* text);

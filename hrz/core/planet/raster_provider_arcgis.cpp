@@ -42,6 +42,11 @@ struct TileUrlGenerator : public hrz::TileUrlGenerator
     {
         // We need to preserve the "MapServer" bit.
         this->base_url.add_slash();
+
+        for (auto& lod_name : this->lod_names)
+        {
+            lod_name = hrz::url::percent_encode(lod_name);
+        }
     }
 
     std::string make_url(uint32_t x, uint32_t y, uint32_t z) override

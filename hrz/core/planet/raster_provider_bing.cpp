@@ -7,7 +7,9 @@
 #include "hrz/core/planet/tile_fetcher.h"
 #include "hrz/fnd/hash.h"
 #include "hrz/fnd/string_utils.h"
+#include "hrz/fnd/url_utils.h"
 
+#include <fmt/format.h>
 #include <pugixml.hpp>
 
 #include <cassert>
@@ -46,10 +48,6 @@ struct TilesetInfo
     uint8_t lod_max;
 };
 
-static constexpr std::string_view kSupportedUrlSubstitutions[] = {
-    "subdomain", "quadkey", "culture", "zoom", "tileId"
-};
-
 struct UrlGenerator : public hrz::TileUrlGenerator
 {
     TilesetInfo tileset_info;
@@ -61,14 +59,14 @@ struct UrlGenerator : public hrz::TileUrlGenerator
         // same URL, but not all tiles will be fetched on the same subdomain.
         size_t subdomain = hrz::hash_values(x, y, z) % tileset_info.subdomains.size();
 
-        std::string target_url = fmt::format(
-            fmt::runtime(tileset_info.url_pattern),
-            fmt::arg("subdomain", tileset_info.subdomains.at(subdomain)),
-            fmt::arg("quadkey", hrz::tile_coords_to_quadkey(x, y, z).c_str()),
-            fmt::arg("culture", tileset_info.culture), fmt::arg("zoom", z),
-            fmt::arg("tileId", (uint64_t)x + (uint64_t)y * (1ULL << z)));
-
-        return target_url;
+        const hrz::str::TemplateArg args[] = {
+            {"subdomain", tileset_info.subdomains.at(subdomain)},
+            {"quadkey", hrz::tile_coords_to_quadkey(x, y, z)},
+            {"culture", tileset_info.culture},
+            {"zoom", std::to_string(z)},
+            {"tileId", std::to_string((uint64_t)x + (uint64_t)y * (1ULL << z))},
+        };
+        return hrz::str::expand_template(tileset_info.url_pattern, args);
     }
 };
 
@@ -262,7 +260,8 @@ private:
                     fmt::format(
                         BING_API_URL_PATTERN,
                         fmt::arg("imagery_type", imagery_type_to_str(imagery_type)),
-                        fmt::arg("api_key", api_key), fmt::arg("culture", culture)),
+                        fmt::arg("api_key", hrz::url::percent_encode(api_key)),
+                        fmt::arg("culture", hrz::url::percent_encode(culture))),
                     headers, al_queue);
             }
         }
@@ -298,8 +297,7 @@ private:
                     assert(tileset_info.subdomains.size() > 0);
 
                     tileset_info.culture = culture;
-                    tileset_info.url_pattern = str::sanitize_named_fmt_arguments(
-                        image_url_node.text().get(), kSupportedUrlSubstitutions);
+                    tileset_info.url_pattern = image_url_node.text().get();
 
                     // This forces Bing to send us a 0-length response when a
                     // tile is not available. See

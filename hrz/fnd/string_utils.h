@@ -10,6 +10,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace hrz::str
@@ -161,13 +163,49 @@ size_t encode_base64(
 size_t encode_code_point_to_utf8(uint32_t code_point, std::span<char> buffer);
 
 /**
- * Remove fmt named arguments from fmt_string that are not in valid_args.
- * This is important because fmt will crash if it finds a named argument that is not defined.
- * Warning: This will not work for strings with escaped arguments, i.e. containing "{{" or "}}".
+ * The value is either borrowed or owned: lvalue strings, string views and string literals are
+ * borrowed, and must outlive the argument. Temporary strings (rvalues) are moved into the argument,
+ * so the result of a function returning `std::string` can be passed directly.
  */
-std::string sanitize_named_fmt_arguments(
-    std::string fmt_string,
-    std::span<const std::string_view> valid_args);
+struct TemplateArg
+{
+    TemplateArg(std::string_view name, std::string_view value) : name(name), _value(value) {}
+
+    TemplateArg(std::string_view name, const char* value) :
+        name(name), _value(std::string_view(value))
+    {
+    }
+
+    TemplateArg(std::string_view name, std::string&& value) : name(name), _value(std::move(value))
+    {
+    }
+
+    std::string_view value() const
+    {
+        return std::visit([](const auto& v) { return std::string_view(v); }, _value);
+    }
+
+    std::string_view name;
+
+private:
+    std::variant<std::string_view, std::string> _value;
+};
+
+enum class TemplateNameMatching
+{
+    CaseSensitive,
+    CaseInsensitive,
+};
+
+/**
+ * Replaces each "{name}" variable in `str` with the value of the argument of the same name.
+ * Variables with no matching argument are removed. Braces that do not form a variable are kept
+ * as is.
+ */
+std::string expand_template(
+    std::string_view str,
+    std::span<const TemplateArg> args,
+    TemplateNameMatching matching = TemplateNameMatching::CaseSensitive);
 
 /**
  * Parses a string into the given types. Uses the C locale. Return nullopt if the parsing fails.

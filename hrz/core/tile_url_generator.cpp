@@ -7,9 +7,6 @@
 #include "hrz/fnd/hash.h"
 #include "hrz/fnd/string_utils.h"
 
-#include <fmt/core.h>
-#include <fmt/format.h>
-
 #include <string_view>
 
 namespace hrz
@@ -82,9 +79,6 @@ PatternTileUrlGenerator::PatternTileUrlGenerator(
         base[it + 2] = 'u';
         base[it + 3] = 'b';
     }
-
-    static constexpr std::string_view kValidArgs[] = {"x", "y", "z", "ry", "sub", "quadkey"};
-    base = hrz::str::sanitize_named_fmt_arguments(base, kValidArgs);
 }
 
 std::string PatternTileUrlGenerator::make_url(uint32_t x, uint32_t y, uint32_t z) const
@@ -104,9 +98,15 @@ std::string PatternTileUrlGenerator::make_url(uint32_t x, uint32_t y, uint32_t z
     const uint32_t tile_count = (1 << z) * level_zero_tile_count_y;
     const uint32_t ry = tile_count - y - 1;
 
-    return fmt::format(
-        fmt::runtime(base), fmt::arg("x", x), fmt::arg("y", y), fmt::arg("z", z),
-        fmt::arg("ry", ry), fmt::arg("sub", subdomain), fmt::arg("quadkey", quadkey));
+    const hrz::str::TemplateArg args[] = {
+        {"x", std::to_string(x)},
+        {"y", std::to_string(y)},
+        {"z", std::to_string(z)},
+        {"ry", std::to_string(ry)},
+        {"sub", std::string_view(&subdomain, 1)},
+        {"quadkey", quadkey},
+    };
+    return hrz::str::expand_template(base, args);
 }
 
 MultiPatternTileUrlGenerator::MultiPatternTileUrlGenerator(

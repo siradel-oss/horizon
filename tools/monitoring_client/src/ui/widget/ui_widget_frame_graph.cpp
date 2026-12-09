@@ -96,8 +96,7 @@ FilterDrawResult _draw_filter_rows(
         position.x += label_width;
         uint32_t text_color = (*filter.p_active) ? ImGui::GetColorU32(ImGuiCol_Text)
                                                  : ImGui::GetColorU32(ImGuiCol_TextDisabled);
-        ui::helpers::draw_text_right_aligned(
-            draw_list, position, text_color, fmt::runtime(filter.name));
+        ui::helpers::draw_raw_text_right_aligned(draw_list, position, text_color, filter.name);
 
         // Draw checkbox
         position.x += spacing.x;
