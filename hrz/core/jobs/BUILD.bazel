@@ -66,6 +66,7 @@ cc_library(
         "decode_batch_table.cpp",
         "decode_blob_image.cpp",
         "decode_cesium_terrain_tile.cpp",
+        "decode_meshopt_buffer_view.cpp",
         "decode_three_d_tiles_tileset.cpp",
         "decode_vector_tile.cpp",
         "decompress_blob.cpp",
@@ -107,6 +108,7 @@ cc_library(
         "all_params_responses.h",
         "compose_raster_tile.h",
         "decode_cesium_terrain_tile.h",
+        "decode_meshopt_buffer_view.h",
         "decompress_blob.h",
         "decompress_draco_mesh.h",
         "generate_mipmaps.h",
@@ -146,6 +148,7 @@ cc_library(
         "@earcut",
         "@etcpak",
         "@libwebp",
+        "@meshoptimizer",
         "@pugixml",
         "@rapidjson",
     ] + select({

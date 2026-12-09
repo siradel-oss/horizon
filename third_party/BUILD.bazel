@@ -43,6 +43,7 @@ LICENSES_DICT = {
     "@harfbuzz//:COPYING": "HarfBuzz",
     "@curl//:COPYING": "libcurl",
     "@lz4//:LICENSE": "LZ4",
+    "@meshoptimizer//:LICENSE.md": "meshoptimizer",
     "@microui//:LICENSE": "microui",
     "@msdfgen//:LICENSE.txt": "msdfgen",
     "@pcg_basic//:LICENSE.txt": "PCG",

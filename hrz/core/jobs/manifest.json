@@ -249,5 +249,13 @@
       "hrz/common/blob_allocator.h",
       "hrz/core/jobs/decompress_blob.h"
     ]
+  },
+  "decode_meshopt_buffer_view": {
+    "params_type": "struct hrz_jobs::DecodeMeshoptBufferViewParams",
+    "response_type": "struct hrz::blobs::BlobHandle",
+    "includes": [
+      "hrz/common/blob_allocator.h",
+      "hrz/core/jobs/decode_meshopt_buffer_view.h"
+    ]
   }
 }

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "hrz/common/blob_image.h"
+#include "hrz/common/meshopt.h"
 #include "hrz/common/monitoring_defs.h"
 #include "hrz/core/jobs/decompress_draco_mesh.h"
 #include "hrz/core/jobs/jobs_tickets.h"
@@ -26,7 +27,7 @@ namespace hrz::model
 
 enum class ResourceStatus
 {
-    Loading, // Streaming-in in main memory, or being processed.
+    Loading, // Streaming-in to main memory, or being processed.
     Loaded,  // Ready to be uploaded to video memory.
     Ready,
     Error,
@@ -59,11 +60,17 @@ concept Resource = ResourceKey<Key>
 template<my::BufferResource::BufferType TYPE>
 struct GpuBufferResource
 {
+    std::string blob_uri;
+
     std::optional<BlobLibrary::Handle> blob_handle;
     my::ResourceHandle render_handle;
     size_t offset_in_source_buffer;
     size_t length;
     size_t stride;
+
+    std::optional<MeshoptBufferViewInfo> meshopt_info;
+    std::variant<std::monostate, hrz_jobs::DecodeMeshoptBufferViewTicket, hrz::blobs::BlobHandle>
+        meshopt_state;
 
     ResourceStatus status;
 
@@ -301,6 +308,9 @@ struct AnimationResource
         size_t byte_stride;
         size_t count;
 
+        int buffer_view_id;
+        std::optional<MeshoptBufferViewInfo> meshopt;
+
         std::vector<float> data;
     };
 
@@ -338,7 +348,7 @@ struct AnimationResource
 
     void expunge_tmp_data(BlobLibrary* bl);
 
-    bool fetch_data(BlobLibrary* bl);
+    bool fetch_data(BlobLibrary* bl, BlobAllocator* ba);
 
     void build_animation();
 };

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "hrz/common/blob_allocator.h"
+#include "hrz/common/meshopt.h"
 #include "hrz/core/attribution.h"
 #include "hrz/core/model/animation.h"
 #include "hrz/core/model/blob_library.h"
@@ -121,12 +122,18 @@ struct ModelDescriptor
         lm::dvec4 max;
     };
 
-    struct BufferView
+    struct MeshoptBufferView : public hrz::MeshoptBufferViewInfo
     {
         int buffer;
-        size_t byte_stride;
-        size_t byte_offset;
-        size_t byte_length;
+    };
+
+    struct BufferView
+    {
+        int buffer{};
+        size_t byte_stride{};
+        size_t byte_offset{};
+        size_t byte_length{};
+        std::optional<MeshoptBufferView> meshopt;
     };
 
     struct Buffer

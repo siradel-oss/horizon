@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2025 Siradel
 // SPDX-License-Identifier: MIT
 
+#include "hrz/core/jobs/decode_meshopt_buffer_view.h"
 #include "hrz/core/model/resources/resource.h"
 
 #include <mycelium/properties.h>
@@ -49,7 +50,8 @@ const ModelDescriptor::Buffer* _get_buffer(
         return nullptr;
     }
 
-    const int buffer_id = buffer_view->buffer;
+    const int buffer_id =
+        buffer_view->meshopt.has_value() ? buffer_view->meshopt->buffer : buffer_view->buffer;
     if (buffer_id < 0 || (size_t)buffer_id >= descriptor->buffers.size())
     {
         return nullptr;
@@ -68,6 +70,34 @@ std::optional<BlobLibrary::Handle> _get_blob_handle(
     }
 
     return buffer->blob.has_value() ? buffer->blob : descriptor->embedded_resources;
+}
+
+std::optional<hrz::blobs::BlobHandle> _decode_meshopt_buffer_view(
+    hrz::BlobAllocator* ba,
+    const hrz::MeshoptBufferViewInfo& info,
+    const hrz::blobs::BlobHandle& source)
+{
+    // We decode animation data synchronously because it tends to be small, and
+    // it's very rare that we have animated models. So this saves a lot of
+    // complication with state machines and such.
+
+    auto decoded = hrz::blobs::allocate_blob_sync(ba, info.count * info.byte_stride);
+    if (!decoded.has_value())
+    {
+        return std::nullopt;
+    }
+
+    {
+        const auto source_data = source.get_data();
+        auto decoded_data = decoded->get_mutable_data();
+        if (!hrz_jobs::decode_meshopt_data(
+                info, source_data.as_bytes(), decoded_data.as_writable_bytes()))
+        {
+            return std::nullopt;
+        }
+    }
+
+    return decoded;
 }
 
 bool _is_blob_library_blob_ready(BlobLibrary::Status status)
@@ -185,9 +215,10 @@ std::optional<AnimationResource> AnimationResource::acquire(
 
     AnimationResource resource;
 
-    auto register_accessor = [&](int accessor_id) -> bool
+    const auto register_accessor = [&](int accessor_id) -> bool
     {
-        if (auto it = resource.accessor_defs.find(accessor_id); it != resource.accessor_defs.end())
+        if (const auto it = resource.accessor_defs.find(accessor_id);
+            it != resource.accessor_defs.end())
         {
             return true;
         }
@@ -204,16 +235,25 @@ std::optional<AnimationResource> AnimationResource::acquire(
             return false;
         }
 
+        const auto& meshopt = buffer_view->meshopt;
+
         const size_t format_size = my::vertex_size(accessor->type);
-        const size_t stride = buffer_view->byte_stride > 0 ? buffer_view->byte_stride : format_size;
+        const size_t stride = meshopt.has_value()
+            ? meshopt->byte_stride
+            : (buffer_view->byte_stride > 0 ? buffer_view->byte_stride : format_size);
         if (stride < format_size)
         {
             return false;
         }
 
-        const size_t offset = buffer_view->byte_offset + accessor->byte_offset;
+        const size_t offset = meshopt.has_value()
+            ? accessor->byte_offset
+            : buffer_view->byte_offset + accessor->byte_offset;
+        const size_t available_size =
+            meshopt.has_value() ? buffer_view->byte_length : buffer->byte_length;
+
         if (const size_t required_size = offset + stride * (accessor->count - 1) + format_size;
-            required_size > buffer->byte_length)
+            required_size > available_size)
         {
             return false;
         }
@@ -224,6 +264,8 @@ std::optional<AnimationResource> AnimationResource::acquire(
             .byte_offset = offset,
             .byte_stride = stride,
             .count = accessor->count,
+            .buffer_view_id = accessor->buffer_view.value(),
+            .meshopt = meshopt,
             .data = {},
         };
 
@@ -282,7 +324,7 @@ std::optional<AnimationResource> AnimationResource::acquire(
     return resource;
 }
 
-void AnimationResource::work(BlobLibrary* bl, BlobAllocator*, JobScheduler*, ImageDecoder*)
+void AnimationResource::work(BlobLibrary* bl, BlobAllocator* ba, JobScheduler*, ImageDecoder*)
 {
     if (status == ResourceStatus::Loading)
     {
@@ -302,14 +344,18 @@ void AnimationResource::work(BlobLibrary* bl, BlobAllocator*, JobScheduler*, Ima
                     }
                 });
 
-            if (all_good)
+            if (!all_good)
             {
-                if (!fetch_data(bl))
-                {
-                    HRZ_LOG_ERROR("Could not decode animation data");
-                    status = ResourceStatus::Error;
-                }
-
+                HRZ_LOG_ERROR("Could not load animation data");
+                status = ResourceStatus::Error;
+            }
+            else if (!fetch_data(bl, ba))
+            {
+                HRZ_LOG_ERROR("Could not decode animation data");
+                status = ResourceStatus::Error;
+            }
+            else
+            {
                 build_animation();
                 if (!animation.is_valid())
                 {
@@ -320,9 +366,9 @@ void AnimationResource::work(BlobLibrary* bl, BlobAllocator*, JobScheduler*, Ima
                 {
                     status = ResourceStatus::Ready;
                 }
-
-                expunge_tmp_data(bl);
             }
+
+            expunge_tmp_data(bl);
         }
     }
 }
@@ -336,15 +382,34 @@ void AnimationResource::expunge_tmp_data(BlobLibrary* bl)
     samplers_defs.clear();
 }
 
-bool AnimationResource::fetch_data(BlobLibrary* bl)
+bool AnimationResource::fetch_data(BlobLibrary* bl, BlobAllocator* ba)
 {
+    hrz::flat_hash_map<int, blobs::BlobHandle> decoded_meshopt_views;
+
     for (auto& [accessor_id, accessor] : accessor_defs)
     {
-        auto [blob, _] = bl->get_blob(accessor.blob_handle, NullCfg);
+        auto blob = bl->get_blob(accessor.blob_handle, NullCfg).first;
         if (!blob.is_valid())
         {
             HRZ_LOG_ERROR("Could not get blob for animation accessor data");
             return false;
+        }
+
+        if (accessor.meshopt.has_value())
+        {
+            auto it = decoded_meshopt_views.find(accessor.buffer_view_id);
+            if (it == decoded_meshopt_views.end())
+            {
+                auto decoded = _decode_meshopt_buffer_view(ba, accessor.meshopt.value(), blob);
+                if (!decoded.has_value())
+                {
+                    HRZ_LOG_ERROR("Could not decode meshopt animation accessor data");
+                    return false;
+                }
+                it = decoded_meshopt_views.emplace(accessor.buffer_view_id, std::move(*decoded))
+                         .first;
+            }
+            blob = it->second;
         }
 
         if (const size_t expected_size = accessor.byte_offset

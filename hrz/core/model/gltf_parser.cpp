@@ -23,15 +23,17 @@ using namespace hrz;
 using namespace hrz::model;
 
 #define SUPPORTED_EXTENSIONS               \
+    EXTENSION(EXT_meshopt_compression)     \
     EXTENSION(EXT_texture_webp)            \
     EXTENSION(KHR_draco_mesh_compression)  \
-    EXTENSION(KHR_texture_basisu)          \
-    EXTENSION(KHR_materials_variants)      \
     EXTENSION(KHR_materials_unlit)         \
+    EXTENSION(KHR_materials_variants)      \
+    EXTENSION(KHR_texture_basisu)          \
     EXTENSION(KHR_texture_transform)       \
     EXTENSION(KHR_mesh_quantization)       \
-    EXTENSION(SIRADEL_templated_image_url) \
+    EXTENSION(KHR_meshopt_compression)     \
     EXTENSION(SIRADEL_data_texture)        \
+    EXTENSION(SIRADEL_templated_image_url) \
     EXTENSION(CESIUM_RTC)
 
 static constexpr const char* s_supported_extensions[] = {
@@ -424,7 +426,8 @@ void _parse_gltf_accessor(const rapidjson::Value& accessor_json, ModelDescriptor
     descriptor->accessors.push_back(accessor);
 }
 
-void _parse_gltf_buffer_view(const rapidjson::Value& view_json, ModelDescriptor* descriptor)
+[[nodiscard]]
+bool _parse_gltf_buffer_view(const rapidjson::Value& view_json, ModelDescriptor* descriptor)
 {
     ModelDescriptor::BufferView view{};
 
@@ -436,7 +439,165 @@ void _parse_gltf_buffer_view(const rapidjson::Value& view_json, ModelDescriptor*
         view.byte_length = json::get_uint_or(view_json, "byteLength", 0);
     }
 
+    const auto& meshopt_ext_json = _get_gltf_extension(view_json, EXT_meshopt_compression);
+    const auto& meshopt_khr_json = _get_gltf_extension(view_json, KHR_meshopt_compression);
+    if (!meshopt_ext_json.IsNull() && !meshopt_khr_json.IsNull())
+    {
+        HRZ_LOG_WARNING(
+            "Buffer view has both EXT_meshopt_compression and KHR_meshopt_compression extensions. "
+            "Choosing KHR_meshopt_compression.");
+    }
+
+    const auto& meshopt_json = !meshopt_khr_json.IsNull() ? meshopt_khr_json : meshopt_ext_json;
+    if (meshopt_json.IsObject())
+    {
+        static constexpr json::EnumVariant<hrz::MeshoptMode> kMeshoptModeVariants[] = {
+            {"ATTRIBUTES", hrz::MeshoptMode::Attributes},
+            {"TRIANGLES", hrz::MeshoptMode::Triangles},
+            {"INDICES", hrz::MeshoptMode::Indices},
+        };
+
+        static constexpr json::EnumVariant<hrz::MeshoptFilter> kMeshoptFilterVariants[] = {
+            {"NONE", hrz::MeshoptFilter::None},
+            {"OCTAHEDRAL", hrz::MeshoptFilter::Octahedral},
+            {"QUATERNION", hrz::MeshoptFilter::Quaternion},
+            {"EXPONENTIAL", hrz::MeshoptFilter::Exponential},
+            {"COLOR", hrz::MeshoptFilter::Color},
+        };
+
+        ModelDescriptor::MeshoptBufferView& meshopt_view = view.meshopt.emplace();
+
+        const auto buffer = json::get_int(meshopt_json, "buffer");
+        const auto byte_offset = json::get_uint_or(meshopt_json, "byteOffset", 0);
+        const auto byte_length = json::get_uint(meshopt_json, "byteLength");
+        const auto byte_stride = json::get_uint(meshopt_json, "byteStride");
+        const auto count = json::get_uint(meshopt_json, "count");
+
+        const auto mode =
+            json::get_str_enum<hrz::MeshoptMode>(meshopt_json, "mode", kMeshoptModeVariants);
+
+        const auto filter = json::get_str_enum_or<hrz::MeshoptFilter>(
+            meshopt_json, "filter", kMeshoptFilterVariants, hrz::MeshoptFilter::None);
+
+        if (!buffer || !byte_length || !byte_stride || !count || !mode)
+        {
+            HRZ_LOG_ERROR("Meshopt buffer view is missing required fields");
+            return false;
+        }
+
+        if ((uint64_t)view.byte_length != (uint64_t)*byte_stride * (uint64_t)*count)
+        {
+            HRZ_LOG_ERROR(
+                "Meshopt buffer view byte length {} does not match byte stride {} * count {}",
+                view.byte_length, *byte_stride, *count);
+            return false;
+        }
+
+        switch (*mode)
+        {
+            case hrz::MeshoptMode::Attributes:
+            {
+                const auto stride = *byte_stride;
+                if (stride % 4 != 0 || stride < 4 || stride > 256)
+                {
+                    HRZ_LOG_ERROR(
+                        "Meshopt buffer view has invalid byte stride {} for mode ATTRIBUTES",
+                        stride);
+                    return false;
+                }
+                break;
+            }
+            case hrz::MeshoptMode::Triangles:
+            {
+                if (*count % 3 != 0)
+                {
+                    HRZ_LOG_ERROR(
+                        "Meshopt buffer view has invalid count {} for mode TRIANGLES", *count);
+                    return false;
+                }
+            }
+                [[fallthrough]];
+            case hrz::MeshoptMode::Indices:
+            {
+                if (*byte_stride != 2 && *byte_stride != 4)
+                {
+                    HRZ_LOG_ERROR(
+                        "Meshopt buffer view has invalid byte stride {} for mode TRIANGLES or "
+                        "INDICES",
+                        *byte_stride);
+                    return false;
+                }
+
+                if (filter != hrz::MeshoptFilter::None)
+                {
+                    HRZ_LOG_ERROR(
+                        "Meshopt buffer view has invalid filter {} for mode TRIANGLES or INDICES",
+                        (int)filter);
+                    return false;
+                }
+            }
+        }
+
+        switch (filter)
+        {
+            case hrz::MeshoptFilter::Octahedral:
+            {
+                if (*byte_stride != 4 && *byte_stride != 8)
+                {
+                    HRZ_LOG_ERROR(
+                        "Meshopt buffer view has invalid byte stride {} for filter OCTAHEDRAL",
+                        *byte_stride);
+                    return false;
+                }
+                break;
+            }
+            case hrz::MeshoptFilter::Quaternion:
+            {
+                if (*byte_stride != 8)
+                {
+                    HRZ_LOG_ERROR(
+                        "Meshopt buffer view has invalid byte stride {} for filter QUATERNION",
+                        *byte_stride);
+                    return false;
+                }
+                break;
+            }
+            case hrz::MeshoptFilter::Exponential:
+            {
+                if (*byte_stride % 4 != 0)
+                {
+                    HRZ_LOG_ERROR(
+                        "Meshopt buffer view has invalid byte stride {} for filter EXPONENTIAL",
+                        *byte_stride);
+                    return false;
+                }
+                break;
+            }
+            case hrz::MeshoptFilter::Color:
+            {
+                if (*byte_stride != 4 && *byte_stride != 8)
+                {
+                    HRZ_LOG_ERROR(
+                        "Meshopt buffer view has invalid byte stride {} for filter COLOR",
+                        *byte_stride);
+                    return false;
+                }
+                break;
+            }
+            default: break;
+        }
+
+        meshopt_view.buffer = *buffer;
+        meshopt_view.byte_offset = byte_offset;
+        meshopt_view.byte_length = *byte_length;
+        meshopt_view.byte_stride = *byte_stride;
+        meshopt_view.count = *count;
+        meshopt_view.mode = *mode;
+        meshopt_view.filter = filter;
+    }
+
     descriptor->buffer_views.push_back(view);
+    return true;
 }
 
 void _parse_gltf_buffer(
@@ -1062,7 +1223,11 @@ bool _parse_gltf_json(
     {
         for (const auto& buffer_view_json : buffer_views_json.GetArray())
         {
-            _parse_gltf_buffer_view(buffer_view_json, descriptor);
+            if (!_parse_gltf_buffer_view(buffer_view_json, descriptor))
+            {
+                HRZ_LOG_ERROR("Failed to parse glTF buffer view");
+                return false;
+            }
         }
         assert(buffer_views_json.GetArray().Size() == descriptor->buffer_views.size());
     }
