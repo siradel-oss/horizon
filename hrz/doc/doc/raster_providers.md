@@ -55,12 +55,29 @@ The same layer can be available under multiple image formats, such as JPEG or PN
 
 {{< gallery-card "arcGisRaster" >}}
 
+### Azure Maps
+
+[Azure Maps](https://learn.microsoft.com/en-us/rest/api/maps/render) raster tiles have [a dedicated provider](reference/HrzProtocol.AzureMapsRasterProviderParams). The tileset is selected through [its identifier](https://learn.microsoft.com/en-us/rest/api/maps/render/get-map-tileset?view=rest-maps-2026-01-01&tabs=HTTP#tilesetid). All raster tilesets with a tile size of 256x256 are supported. At the time of writing, this includes:
+
+* `microsoft.imagery`: satellite and aerial imagery,
+* `microsoft.base.road` and `microsoft.base.darkgrey`: road maps,
+* `microsoft.base.labels.road` and `microsoft.base.labels.darkgrey`: labels only, to display over imagery,
+* `microsoft.base.hybrid.road` and `microsoft.base.hybrid.darkgrey`: roads, boundaries and labels, to display over imagery,
+* `microsoft.weather.radar.main` and `microsoft.weather.infrared.main`: current weather radar and infrared satellite imagery,
+* `microsoft.traffic.absolute.main`, `microsoft.traffic.relative.main`, `microsoft.traffic.relative.dark`, `microsoft.traffic.delay.main` and `microsoft.traffic.reduced.main`: live traffic flow.
+
+Requests are authenticated with an Azure Maps account key, set in the `api_key` field. Microsoft Entra ID or SAS token authentication can be used instead, by leaving the key empty and setting the required headers (such as `Authorization` and `x-ms-client-id`) in `http_headers`.
+
+The language of the labels and the [localized map view](https://learn.microsoft.com/en-us/azure/azure-maps/supported-languages#azure-maps-supported-views) can be configured. The default endpoint is `https://atlas.microsoft.com`, it can be changed to use a [geographic endpoint](https://learn.microsoft.com/en-us/azure/azure-maps/geographic-scope).
+
 ### Bing
+
+> [!note]
+> Bing Maps is being retired by Microsoft, in favour of Azure Maps.
 
 Bing imagery rasters have [a dedicated provider](reference/HrzProtocol.BingRasterProviderParams). It allows selecting between multiple [map variants](reference/HrzProtocol.BingProviderImageryType) in several languages. See the [official documentation](https://docs.microsoft.com/en-us/bingmaps/rest-services/common-parameters-and-types/culture-parameter) for more details.
 
 A Bing API key must be provided.
-
 
 ### Cesium terrain
 

@@ -159,6 +159,7 @@ cc_library(
         "planet/raster_merge_group.cpp",
         "planet/raster_provider.cpp",
         "planet/raster_provider_arcgis.cpp",
+        "planet/raster_provider_azure_maps.cpp",
         "planet/raster_provider_bing.cpp",
         "planet/raster_provider_cesium_terrain.cpp",
         "planet/raster_provider_palettized.cpp",
@@ -329,6 +330,7 @@ cc_library(
         "palette_ubo.h",
         "picking_id_allocator.h",
         "picking_system.h",
+        "planet/azure_maps.h",
         "planet/elevation_query.h",
         "planet/geometry.h",
         "planet/raster.h",
@@ -542,6 +544,7 @@ cc_test(
     testonly = False,
     srcs = [
         "tests/attribution.cpp",
+        "tests/azure_maps.cpp",
         "tests/base_url.cpp",
         "tests/clamping.cpp",
         "tests/clipping.cpp",

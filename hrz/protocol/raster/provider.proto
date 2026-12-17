@@ -71,6 +71,31 @@ message BingRasterProviderParams {
     uint32                  tile_cache_size          = 5;
 }
 
+// Raster tiles from the Azure Maps Render API.
+message AzureMapsRasterProviderParams {
+    // Can be left empty when authenticating through `http_headers` (Microsoft
+    // Entra ID or SAS token).
+    string            api_key                  = 1;
+    // Identifier of a raster tileset, for example "microsoft.imagery",
+    // "microsoft.base.road" or "microsoft.base.labels.road". See
+    // https://learn.microsoft.com/en-us/rest/api/maps/render/get-map-tile#tilesetid
+    string            tileset_id               = 2;
+    // IETF language tag of the labels. Azure Maps' default when empty.
+    string            language                 = 3;
+    // Localized map view, for example "Unified", "Auto" or "IN". Azure Maps'
+    // default ("Unified") when empty.
+    string            view                     = 4;
+    // Base URL of the service. "https://atlas.microsoft.com" when empty.
+    string            endpoint                 = 5;
+    HttpHeaderList    http_headers             = 6;
+    string            attribution              = 7;
+    MissingTilePolicy missing_tile_policy      = 8;
+    // Override global setting for tile cache size.
+    bool              override_tile_cache_size = 9;
+    // Tile cache size when the global setting is overridden.
+    uint32            tile_cache_size          = 10;
+}
+
 message ArcGisRasterProviderParams {
     string            url                       = 1;
     repeated int32    layer_ids                 = 2;
@@ -287,5 +312,6 @@ export message RasterProvider {
         CesiumTerrainRasterProviderParams cesium_terrain = 109;
         TileJsonRasterProviderParams      tilejson       = 110;
         PmTilesRasterProviderParams       pmtiles        = 111;
+        AzureMapsRasterProviderParams     azure_maps     = 112;
     }
 }

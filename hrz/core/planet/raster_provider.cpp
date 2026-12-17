@@ -31,6 +31,8 @@ const char* provider_request_tally_metric_name(hrz_proto::RasterProvider::Provid
             return "Untiled (requests tally)";
         case hrz_proto::RasterProvider::ProviderTypeCase::kTiled: return "Tiled (requests tally)";
         case hrz_proto::RasterProvider::ProviderTypeCase::kBing: return "Bing (requests tally)";
+        case hrz_proto::RasterProvider::ProviderTypeCase::kAzureMaps:
+            return "Azure Maps (requests tally)";
         case hrz_proto::RasterProvider::ProviderTypeCase::kPalettized:
             return "Palettized (requests tally)";
         case hrz_proto::RasterProvider::ProviderTypeCase::kArcgis: return "ArcGIS (requests tally)";
@@ -68,6 +70,9 @@ std::unique_ptr<RasterProvider> create_provider(
         case hrz_proto::RasterProvider::ProviderTypeCase::kBing:
             return hrz::planet::create_bing_provider(
                 provider_model.bing(), queue, default_tile_cache_size, raster_id);
+        case hrz_proto::RasterProvider::ProviderTypeCase::kAzureMaps:
+            return hrz::planet::create_azure_maps_provider(
+                provider_model.azure_maps(), queue, default_tile_cache_size, raster_id);
         case hrz_proto::RasterProvider::ProviderTypeCase::kArcgis:
             return hrz::planet::create_arcgis_provider(
                 provider_model.arcgis(), queue, default_tile_cache_size, raster_id);
@@ -107,6 +112,9 @@ bool is_provider_model_complete(const hrz_proto::RasterProvider& provider_model)
             return provider_model.has_tms() && is_provider_model_complete(provider_model.tms());
         case hrz_proto::RasterProvider::ProviderTypeCase::kBing:
             return provider_model.has_bing() && is_provider_model_complete(provider_model.bing());
+        case hrz_proto::RasterProvider::ProviderTypeCase::kAzureMaps:
+            return provider_model.has_azure_maps()
+                && is_provider_model_complete(provider_model.azure_maps());
         case hrz_proto::RasterProvider::ProviderTypeCase::kArcgis:
             return provider_model.has_arcgis()
                 && is_provider_model_complete(provider_model.arcgis());
@@ -156,6 +164,8 @@ hrz_proto::ImageFormat get_image_format(const hrz_proto::RasterProvider& provide
             return get_image_format(provider_model.tms());
         case hrz_proto::RasterProvider::ProviderTypeCase::kBing:
             return get_image_format(provider_model.bing());
+        case hrz_proto::RasterProvider::ProviderTypeCase::kAzureMaps:
+            return get_image_format(provider_model.azure_maps());
         case hrz_proto::RasterProvider::ProviderTypeCase::kArcgis:
             return get_image_format(provider_model.arcgis());
         case hrz_proto::RasterProvider::ProviderTypeCase::kWmts:

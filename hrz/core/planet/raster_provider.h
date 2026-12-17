@@ -184,6 +184,12 @@ std::unique_ptr<RasterProvider> create_bing_provider(
     uint32_t default_tile_cache_size,
     uint64_t raster_id);
 
+std::unique_ptr<RasterProvider> create_azure_maps_provider(
+    const hrz_proto::AzureMapsRasterProviderParams&,
+    assets_loader::Queue,
+    uint32_t default_tile_cache_size,
+    uint64_t raster_id);
+
 std::unique_ptr<RasterProvider> create_arcgis_provider(
     const hrz_proto::ArcGisRasterProviderParams& params,
     assets_loader::Queue,
@@ -250,6 +256,7 @@ std::unique_ptr<RasterProvider> create_provider(
     uint64_t raster_id);
 
 bool is_provider_model_complete(const hrz_proto::ArcGisRasterProviderParams& params);
+bool is_provider_model_complete(const hrz_proto::AzureMapsRasterProviderParams& params);
 bool is_provider_model_complete(const hrz_proto::BingRasterProviderParams& params);
 bool is_provider_model_complete(const hrz_proto::TiledRasterProviderParams& params);
 bool is_provider_model_complete(const hrz_proto::TmsRasterProviderParams& params);
@@ -265,6 +272,7 @@ bool is_provider_model_complete(const hrz_proto::RasterProvider&);
 bool is_tiling_scheme_model_complete(const hrz_proto::TilingSchemeParams&);
 
 hrz_proto::ImageFormat get_image_format(const hrz_proto::ArcGisRasterProviderParams&);
+hrz_proto::ImageFormat get_image_format(const hrz_proto::AzureMapsRasterProviderParams&);
 hrz_proto::ImageFormat get_image_format(const hrz_proto::BingRasterProviderParams&);
 hrz_proto::ImageFormat get_image_format(const hrz_proto::TiledRasterProviderParams&);
 hrz_proto::ImageFormat get_image_format(const hrz_proto::TmsRasterProviderParams&);

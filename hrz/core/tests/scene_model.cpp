@@ -237,6 +237,12 @@ TEST(SceneModel, oneof)
         EXPECT_EQ(
             hrz_proto::RasterProvider::kBing,
             builder.clone().raster().provider().get_provider_type_case());
+
+        provider.mutable_azure_maps();
+        builder.clone().raster().provider().set(provider);
+        EXPECT_EQ(
+            hrz_proto::RasterProvider::kAzureMaps,
+            builder.clone().raster().provider().get_provider_type_case());
     }
 
     {
